@@ -103,7 +103,7 @@ class CouponController {
             res.status(201).json({ message: 'Tạo mã giảm giá thành công!', data: coupon });
         } catch (error) {
             if (error.code === '23505') { // Unique constraint violation
-                return res.status(400).json({ error: 'Mã giảm giá này đã tồn tại trong hệ thống' });
+                return res.status(409).json({ error: 'Mã giảm giá này đã tồn tại trong hệ thống' }) // B15;
             }
             next(error);
         }
@@ -121,7 +121,7 @@ class CouponController {
             res.status(200).json({ message: 'Cập nhật mã giảm giá thành công!', data: coupon });
         } catch (error) {
             if (error.code === '23505') {
-                return res.status(400).json({ error: 'Mã giảm giá này đã tồn tại trong hệ thống' });
+                return res.status(409).json({ error: 'Mã giảm giá này đã tồn tại trong hệ thống' }) // B15;
             }
             next(error);
         }

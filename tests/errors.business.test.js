@@ -38,14 +38,14 @@ const SHIPPING = {
 };
 
 describe('Lỗi nghiệp vụ giữ nguyên mã và thông báo', () => {
-    test('đăng ký email đã tồn tại → 400', async () => {
+    test('đăng ký email đã tồn tại → 409 (B15: trước đây 400)', async () => {
         await createUser({ email: 'trung@test.vn' });
 
         const res = await request(app)
             .post('/api/auth/register').set('Origin', 'http://localhost:5173')
             .send({ email: 'trung@test.vn', password: 'matkhau123', fullName: 'Nguoi Dung' });
 
-        expect(res.status).toBe(400);
+        expect(res.status).toBe(409);
         expect(res.body).toEqual({ error: 'Email này đã được đăng ký!' });
     });
 

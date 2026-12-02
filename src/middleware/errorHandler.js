@@ -26,9 +26,9 @@ function errorHandler(err, req, res, next) {
         return res.status(400).json({ error: 'Dữ liệu gửi lên không đúng định dạng JSON.' });
     }
 
-    // PostgreSQL unique_violation: dữ liệu trùng, không lộ tên ràng buộc
+    // PostgreSQL unique_violation: dữ liệu trùng, không lộ tên ràng buộc. 409 Conflict (B15: trước đây 400)
     if (err.code === '23505') {
-        return res.status(400).json({ error: 'Dữ liệu này đã tồn tại.' });
+        return res.status(409).json({ error: 'Dữ liệu này đã tồn tại.' });
     }
 
     const errorId = crypto.randomUUID();

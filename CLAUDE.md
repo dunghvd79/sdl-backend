@@ -31,8 +31,9 @@ Controller là class có method `static async (req, res, next)`, trả `res.stat
 
 **Xử lý lỗi (spec 001):**
 - Lỗi nghiệp vụ (người dùng đọc và tự xử lý được) → `throw new AppError('<tiếng Việt>', <mã>)` từ [src/utils/AppError.js](src/utils/AppError.js). Lỗi khác cứ để ném `Error` thường.
+- Chọn mã (B15, B50): **400** dữ liệu gửi lên sai / vi phạm luật nghiệp vụ (mã giảm giá hết hạn, kho không đủ, sách trong body không tồn tại); **403** không phải chủ tài nguyên; **404** tài nguyên trên **đường dẫn** (`/:id`) không tồn tại; **409** trùng dữ liệu (email đã đăng ký, mã giảm giá / tên danh mục đã có).
 - Trong `catch` của controller chỉ gọi `next(err)`. **Không bao giờ** `res.json({ error: err.message })`, vì như vậy sẽ lộ lỗi DB ra ngoài.
-- [src/middleware/errorHandler.js](src/middleware/errorHandler.js): `AppError` → mã + thông báo; JSON hỏng → 400; Postgres `23505` → 400 "Dữ liệu này đã tồn tại."; còn lại → 500 chung + `errorId` (UUID), chi tiết ghi `console.error` với `[error <errorId>]` để tra trong Render Logs. `/api/*` không khớp route → 404 JSON.
+- [src/middleware/errorHandler.js](src/middleware/errorHandler.js): `AppError` → mã + thông báo; JSON hỏng → 400; Postgres `23505` → 409 "Dữ liệu này đã tồn tại."; còn lại → 500 chung + `errorId` (UUID), chi tiết ghi `console.error` với `[error <errorId>]` để tra trong Render Logs. `/api/*` không khớp route → 404 JSON.
 - Controller **không** kiểm tra đầu vào (B36): mọi kiểm tra đầu vào nằm ở lược đồ Zod. Controller chỉ còn `res.status(400)` cho luật nghiệp vụ cần DB hoặc cần biết ai đang gọi (vd admin tự khoá chính mình, mã giảm giá hết hạn, trùng mã).
 
 **Kiểm tra đầu vào (spec 003, Zod 4):**

@@ -114,7 +114,7 @@ describe('US3: JSON hỏng, đường dẫn sai, trùng dữ liệu', () => {
 
         const res = await request(app).post('/api/categories').set(auth).send({ name: 'Văn học' });
 
-        expect(res.status).toBe(400);
+        expect(res.status).toBe(409);
         expect(res.body).toEqual({ error: 'Dữ liệu này đã tồn tại.' });
     });
 });

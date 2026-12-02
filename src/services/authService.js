@@ -73,7 +73,7 @@ class AuthService {
         // 1. Kiểm tra xem email đã tồn tại chưa
         const existingUser = await User.findByEmail(email);
         if (existingUser) {
-            throw new AppError('Email này đã được đăng ký!', 400);
+            throw new AppError('Email này đã được đăng ký!', 409); // B15: dữ liệu trùng → 409 (trước đây 400)
         }
 
         // 2. Tạo user mới

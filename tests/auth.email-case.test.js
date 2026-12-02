@@ -51,7 +51,7 @@ describe('B55: email không phân biệt hoa thường', () => {
 
     it('đăng ký lại cùng email khác kiểu chữ → báo đã đăng ký, không tạo tài khoản thứ hai', async () => {
         await register('khach@test.vn').expect(201);
-        const res = await register('KHACH@Test.VN').expect(400);
+        const res = await register('KHACH@Test.VN').expect(409);
         expect(res.body.error).toBe('Email này đã được đăng ký!');
 
         const { rows } = await pool.query('SELECT COUNT(*)::int AS n FROM users');
@@ -62,7 +62,7 @@ describe('B55: email không phân biệt hoa thường', () => {
         await insertLegacyUser('Old.User@Test.vn');
 
         await login('old.user@test.vn').expect(200);
-        await register('old.user@test.vn').expect(400);
+        await register('old.user@test.vn').expect(409);
     });
 
     it('quên mật khẩu bằng email khác kiểu chữ vẫn gửi mã cho đúng tài khoản', async () => {
