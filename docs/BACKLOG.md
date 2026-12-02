@@ -32,7 +32,6 @@ Mức độ: 🔴 bảo mật/mất dữ liệu · 🟠 lỗi nghiệp vụ · �
 | B12 | 🔴 | Đổi mật khẩu Neon (đã bị gửi trong phiên chat 11/11/2026), cập nhật `DB_PASSWORD` trên Render | Việc của chủ dự án |
 | B13 | 🟠 | Tiền về sau khi đơn đã huỷ: đơn giữ CANCELLED, payment `REFUND_PENDING`, nhưng **chưa có màn hình/quy trình hoàn tiền** cho admin | Cần quyết định nghiệp vụ: hoàn tiền hay vẫn giao hàng |
 | B14 | 🟠 | Ảnh upload lưu trên đĩa của Render (bị xoá mỗi lần deploy/restart); chỉ ảnh đã commit vào repo còn tồn tại | Chuyển sang lưu trữ đối tượng (Cloudinary/S3/R2) |
-| B15 | 🟡 | Chuẩn hoá mã HTTP cho lỗi nghiệp vụ (vd "Email đã được đăng ký" 400 → 409, "Không tìm thấy đơn hàng" 400 → 404) | Phải sửa frontend cùng lúc; tạm giữ mã cũ ở spec 001 |
 | B16 | 🟡 | Migration chạy lại toàn bộ mỗi lần khởi động trong `src/config/database.js` (~400 dòng); nên có hệ migration có thứ tự | |
 | B17 | 🟡 | Migration `setval(..., 0)` cho `users_id_seq` / `articles_id_seq` báo lỗi khi bảng rỗng (DB mới tinh) | |
 | B18 | 🟡 | Rate limit dùng bộ nhớ trong tiến trình: reset khi restart, không chia sẻ nếu chạy nhiều instance | Có thể dùng Redis store khi cần scale |
@@ -120,3 +119,4 @@ Mức độ: 🔴 bảo mật/mất dữ liệu · 🟠 lỗi nghiệp vụ · �
 | B87 Phân trang sách: thứ tự không cố định khi trùng giá / trùng `created_at` (sách lặp hoặc mất giữa hai trang), trang cuối đủ 8 cuốn vẫn bật nút "Sau" rồi dội về trang 1, số trang không nằm trên URL → `ORDER BY ..., b.id`; API trả `has_more` (lấy `limit + 1`); trang chủ đưa trang + bộ lọc lên URL | `c6ce57a` (backend), frontend `8387bbb` |
 | B88 5 index trùng lặp (migration cũ `ADD CONSTRAINT unique_*` trên bảng đã có UNIQUE gốc; `idx_users_email` trùng `users_email_key`) → bỏ các câu thêm; migration xoá bản thừa chỉ khi còn index tương đương; test chặn index trùng | `f9bdf2b` |
 | B50 Khách huỷ / đổi COD đơn của người khác trả 400, đơn không tồn tại trả 400 → 403 / 404, giống GET /orders/:id và phía admin; câu thông báo giữ nguyên | `168f87f` |
+| B15 Dữ liệu trùng trả 400 → 409 (email đã đăng ký, mã giảm giá trùng, mọi lỗi Postgres 23505); phần đơn hàng 404 / 403 làm ở B50; quy ước chọn mã ghi trong CLAUDE.md | `f90b082` |
