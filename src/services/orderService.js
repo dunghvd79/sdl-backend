@@ -186,10 +186,10 @@ class OrderService {
         // Đọc đơn (kèm danh sách món) để kiểm tra chủ đơn. Trạng thái dùng để quyết định thì đọc lại sau khi khoá.
         const order = await Order.findById(orderId);
         if (!order) {
-            throw new AppError('Không tìm thấy đơn hàng!', 400);
+            throw new AppError('Không tìm thấy đơn hàng!', 404); // B50: trước đây 400
         }
         if (order.user_id !== userId) {
-            throw new AppError('Bạn không có quyền hủy đơn hàng này!', 400);
+            throw new AppError('Bạn không có quyền hủy đơn hàng này!', 403); // B50: trước đây 400
         }
 
         const client = await pool.connect();
@@ -388,10 +388,10 @@ class OrderService {
             const order = orderRes.rows[0];
 
             if (!order) {
-                throw new AppError('Không tìm thấy đơn hàng!', 400);
+                throw new AppError('Không tìm thấy đơn hàng!', 404); // B50: trước đây 400
             }
             if (order.user_id !== userId) {
-                throw new AppError('Bạn không có quyền thay đổi đơn hàng này!', 400);
+                throw new AppError('Bạn không có quyền thay đổi đơn hàng này!', 403); // B50: trước đây 400
             }
             if (order.status !== 'PENDING') {
                 throw new AppError('Chỉ có thể thay đổi phương thức thanh toán cho đơn hàng đang chờ xử lý!', 400);

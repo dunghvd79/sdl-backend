@@ -98,7 +98,7 @@ describe('Lỗi nghiệp vụ giữ nguyên mã và thông báo', () => {
         expect(res.body).toEqual({ error: 'Kho chỉ còn 1 cuốn' });
     });
 
-    test('huỷ đơn hàng của người khác → 400', async () => {
+    test('huỷ đơn hàng của người khác → 403 (B50: trước đây 400)', async () => {
         const owner = await createUser({ email: 'chu-don@test.vn' });
         const ownerAuth = await login(owner);
         const bookId = await createBook(5);
@@ -108,7 +108,7 @@ describe('Lỗi nghiệp vụ giữ nguyên mã và thông báo', () => {
 
         const res = await request(app).put(`/api/orders/${order.body.data.hashId}/cancel`).set(otherAuth).send({});
 
-        expect(res.status).toBe(400);
+        expect(res.status).toBe(403);
         expect(res.body).toEqual({ error: 'Bạn không có quyền hủy đơn hàng này!' });
     });
 });
