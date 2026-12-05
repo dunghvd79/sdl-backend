@@ -422,6 +422,14 @@ if (process.env.NODE_ENV !== 'test') pool.query('SELECT NOW()', async (err, res)
             console.error('❌ Migration đăng nhập Google gặp lỗi:', googleErr.message);
         }
 
+        // Spec 006 — xoá tài khoản là xoá mềm + ẩn danh hoá: NULL = tài khoản đang tồn tại
+        try {
+            await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP NULL');
+            console.log('✅ Migration: Đã kiểm tra/thêm users.deleted_at.');
+        } catch (deletedAtErr) {
+            console.error('❌ Migration users.deleted_at gặp lỗi:', deletedAtErr.message);
+        }
+
         // B70: luật kho ở tầng DB — số lượng không âm, giữ chỗ không vượt tồn kho (available_qty là hàng
         // đang có trong kho, GỒM phần giữ chỗ). Nếu dữ liệu cũ vi phạm thì ALTER thất bại, không đổi gì:
         // chỉ ghi log (server vẫn chạy), sửa dữ liệu tay rồi deploy lại.
@@ -448,6 +456,15 @@ if (process.env.NODE_ENV !== 'test') pool.query('SELECT NOW()', async (err, res)
             console.log('✅ Migration: Khoá ngoại order_items → books là ON DELETE RESTRICT.');
         } catch (fkErr) {
             console.error('❌ Migration khoá ngoại order_items → books gặp lỗi:', fkErr.message);
+        }
+
+        // Spec 006: xoá người dùng là xoá mềm — không đường nào xoá cứng khách có đơn làm mất đơn hàng
+        try {
+            const { ORDERS_USER_FK_RESTRICT_SQL } = require('./foreignKeys');
+            await pool.query(ORDERS_USER_FK_RESTRICT_SQL);
+            console.log('✅ Migration: Khoá ngoại orders → users là ON DELETE RESTRICT.');
+        } catch (fkErr) {
+            console.error('❌ Migration khoá ngoại orders → users gặp lỗi:', fkErr.message);
         }
 
         // B84: index cho mọi khoá ngoại (danh sách và lý do trong config/indexes.js). Từng câu riêng: bảng nào

@@ -24,6 +24,14 @@ Không trả tài khoản đã xoá. Dạng phần tử không đổi.
 
 Tài khoản đã xoá → 404 `{ "error": "Không tìm thấy người dùng" }` (như không tồn tại).
 
+## `GET /api/admin/users/:userId/activity` — đổi (bổ sung sau code review)
+
+Tài khoản đã xoá → 404 `{ "error": "Không tìm thấy người dùng" }` (FR-012: như không tồn tại; danh sách cũng không còn đường vào).
+
+## `PUT /api/users/profile` — đổi (bổ sung sau code review)
+
+Người dùng đã bị xoá nhưng access token còn hạn (≤ 15 phút) → 404 `{ "error": "Không tìm thấy người dùng" }`, không ghi lại họ tên / SĐT / địa chỉ vào dòng đã ẩn danh (SC-002).
+
 ## `GET /api/admin/stats` (thống kê dashboard) — đổi
 
 Số người dùng theo vai trò không tính tài khoản đã xoá. Doanh thu, số đơn không đổi.

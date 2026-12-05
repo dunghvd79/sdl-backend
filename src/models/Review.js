@@ -18,7 +18,8 @@ class Review {
     static async getByBookId(bookId) {
         const query = `
             SELECT r.*, 
-                   COALESCE(up.full_name, u.email) as user_name,
+                   CASE WHEN u.deleted_at IS NOT NULL THEN 'Người dùng đã xoá'
+                        ELSE COALESCE(up.full_name, u.email) END as user_name,
                    up.avatar_url,
                    EXISTS(
                        SELECT 1 

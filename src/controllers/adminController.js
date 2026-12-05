@@ -2,6 +2,8 @@ const pool = require('../config/database');
 const User = require('../models/User');
 const { encodeOrderId, decodeOrderId } = require('../utils/hashids');
 const OrderService = require('../services/orderService');
+const UserService = require('../services/userService');
+const AppError = require('../utils/AppError');
 
 class AdminController {
     // ==========================================
@@ -126,7 +128,7 @@ class AdminController {
                 ) o ON u.id = o.user_id
             `;
             const params = [];
-            const conditions = [];
+            const conditions = ['u.deleted_at IS NULL']; // spec 006: tài khoản đã xoá không hiện
 
             if (search) {
                 params.push(`%${search}%`);
@@ -138,10 +140,7 @@ class AdminController {
                 conditions.push(`u.role = $${params.length}`);
             }
 
-            if (conditions.length > 0) {
-                query += ` WHERE ` + conditions.join(' AND ');
-            }
-
+            query += ` WHERE ` + conditions.join(' AND ');
             query += ` ORDER BY u.created_at DESC`;
 
             const result = await pool.query(query, params);
@@ -162,7 +161,7 @@ class AdminController {
                 return res.status(400).json({ error: 'Không thể tự thay đổi quyền của chính mình!' });
             }
 
-            const query = 'UPDATE users SET role = $1 WHERE id = $2 RETURNING id, email, full_name, role, is_active';
+            const query = 'UPDATE users SET role = $1 WHERE id = $2 AND deleted_at IS NULL RETURNING id, email, full_name, role, is_active';
             const result = await pool.query(query, [role, userId]);
 
             if (result.rows.length === 0) {
@@ -203,75 +202,22 @@ class AdminController {
         }
     }
 
-    // DELETE /api/admin/users/:userId
+    // DELETE /api/admin/users/:userId — xoá mềm + ẩn danh hoá (spec 006), nghiệp vụ trong UserService
     static async deleteUser(req, res, next) {
-        const client = await pool.connect();
         try {
-            const { userId } = req.params;
-
-            // Ngăn cản Admin tự xóa tài khoản của chính mình
-            if (parseInt(userId) === req.user.id) {
-                return res.status(400).json({ error: 'Không thể tự xóa tài khoản của chính mình!' });
+            // Kiểm tra tại biên: chỉ nhận số nguyên dương; còn lại coi như không tồn tại (không để lỗi DB thành 500)
+            const { userId: rawUserId } = req.params;
+            if (!/^[1-9]\d{0,9}$/.test(rawUserId) || Number(rawUserId) > 2147483647) {
+                throw new AppError('Không tìm thấy người dùng', 404);
             }
 
-            // Bắt đầu transaction
-            await client.query('BEGIN');
-
-            // 1. Xóa chi tiết giỏ hàng
-            await client.query(`
-                DELETE FROM cart_items 
-                WHERE cart_id IN (SELECT id FROM carts WHERE user_id = $1)
-            `, [userId]);
-
-            // 2. Xóa giỏ hàng
-            await client.query('DELETE FROM carts WHERE user_id = $1', [userId]);
-
-            // 3. Xóa hồ sơ mở rộng (user_profiles)
-            await client.query('DELETE FROM user_profiles WHERE user_id = $1', [userId]);
-
-            // 4. Xóa đánh giá (reviews)
-            await client.query('DELETE FROM reviews WHERE user_id = $1', [userId]);
-
-            // 5. Xóa lịch sử mã giảm giá (user_coupons)
-            await client.query('DELETE FROM user_coupons WHERE user_id = $1', [userId]);
-
-            // 6. Xóa tin nhắn chat RAG
-            await client.query(`
-                DELETE FROM messages 
-                WHERE session_id IN (SELECT id FROM chat_sessions WHERE user_id = $1)
-            `, [userId]);
-
-            // 7. Xóa phiên chat RAG (chat_sessions)
-            await client.query('DELETE FROM chat_sessions WHERE user_id = $1', [userId]);
-
-            // 8. Xóa chi tiết đơn hàng
-            await client.query(`
-                DELETE FROM order_items 
-                WHERE order_id IN (SELECT id FROM orders WHERE user_id = $1)
-            `, [userId]);
-
-            // 9. Xóa đơn hàng
-            await client.query('DELETE FROM orders WHERE user_id = $1', [userId]);
-
-            // 10. Xóa người dùng trong bảng users
-            const deleteResult = await client.query('DELETE FROM users WHERE id = $1 RETURNING id, email, full_name', [userId]);
-
-            if (deleteResult.rows.length === 0) {
-                await client.query('ROLLBACK');
-                return res.status(404).json({ error: 'Không tìm thấy người dùng' });
-            }
-
-            await client.query('COMMIT');
-
+            const data = await UserService.deleteAccount(req.user.id, Number(rawUserId));
             res.status(200).json({
-                message: 'Xóa tài khoản người dùng và dữ liệu liên quan thành công',
-                data: deleteResult.rows[0]
+                message: 'Đã xoá tài khoản. Đơn hàng và đánh giá của người dùng được giữ lại ở dạng ẩn danh.',
+                data
             });
         } catch (error) {
-            await client.query('ROLLBACK');
             next(error);
-        } finally {
-            client.release();
         }
     }
 
@@ -312,6 +258,7 @@ class AdminController {
             const userRoleQuery = `
                 SELECT role, COUNT(*) as count 
                 FROM users 
+                WHERE deleted_at IS NULL
                 GROUP BY role
             `;
             const userRoleRes = await pool.query(userRoleQuery);
@@ -383,8 +330,8 @@ class AdminController {
             // 1. Lấy thông tin cơ bản
             const userRes = await pool.query(`
                 SELECT id, email, full_name, role, is_active, phone, address, created_at 
-                FROM users 
-                WHERE id = $1
+                FROM users
+                WHERE id = $1 AND deleted_at IS NULL
             `, [userId]);
 
             if (userRes.rows.length === 0) {

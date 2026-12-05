@@ -90,7 +90,7 @@ class User {
         const query = `
             UPDATE users 
             SET full_name = $1, phone = $2, address = $3
-            WHERE id = $4
+            WHERE id = $4 AND deleted_at IS NULL
             RETURNING id, email, full_name, phone, address, role, created_at
         `;
         const result = await pool.query(query, [fullName, phone, address, userId]);
@@ -102,7 +102,7 @@ class User {
         const query = `
             UPDATE users
             SET is_active = $1
-            WHERE id = $2
+            WHERE id = $2 AND deleted_at IS NULL
             RETURNING id, email, full_name, role, is_active
         `;
         const result = await pool.query(query, [isActive, userId]);
@@ -149,6 +149,51 @@ class User {
         `;
         const result = await executor.query(query, [hashedPassword, userId]);
         return result.rows[0];
+    }
+
+    // ===== Spec 006: xoá tài khoản = xoá mềm + ẩn danh hoá. Mọi hàm dưới đây chạy trong transaction của bên gọi. =====
+
+    // Khoá dòng user chưa xoá. PHẢI là FOR UPDATE: khoá này xung đột với FOR KEY SHARE mà Postgres lấy khi
+    // chèn đơn hàng mới (kiểm tra khoá ngoại orders.user_id) → không lọt đơn mới giữa lúc đếm và lúc ẩn danh hoá;
+    // đồng thời tuần tự hoá hai quản trị viên cùng xoá. Trả false nếu không có / đã xoá.
+    static async lockActiveForUpdate(client, userId) {
+        const { rows } = await client.query('SELECT id FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [userId]);
+        return rows.length > 0;
+    }
+
+    // Số đơn chưa ở trạng thái cuối (DELIVERED / CANCELLED)
+    static async countOpenOrders(client, userId) {
+        const { rows } = await client.query(
+            `SELECT COUNT(*)::int AS n FROM orders
+             WHERE user_id = $1 AND status IN ('PENDING', 'CONFIRMED', 'PACKAGING', 'DELIVERING')`,
+            [userId]
+        );
+        return rows[0].n;
+    }
+
+    // Xoá thông tin định danh; giữ id, role, created_at để đơn hàng / đánh giá còn chỗ tham chiếu.
+    // Email giả duy nhất theo id, TLD .invalid (RFC 2606) không bao giờ nhận thư → email thật được giải phóng.
+    static async anonymize(client, userId) {
+        await client.query(
+            `UPDATE users
+             SET email = 'deleted-' || id || '@invalid', full_name = 'Người dùng đã xoá',
+                 phone = NULL, address = NULL, password_hash = NULL, google_sub = NULL,
+                 reset_password_token = NULL, reset_password_expires = NULL, session_id = NULL,
+                 email_verified_at = NULL, is_active = false, deleted_at = NOW()
+             WHERE id = $1`,
+            [userId]
+        );
+    }
+
+    // Xoá dữ liệu cá nhân không có giá trị lịch sử. KHÔNG đụng orders, order_items, payments, user_coupons, reviews.
+    static async purgePersonalData(client, userId) {
+        await client.query('DELETE FROM cart_items WHERE cart_id IN (SELECT id FROM carts WHERE user_id = $1)', [userId]);
+        await client.query('DELETE FROM carts WHERE user_id = $1', [userId]);
+        await client.query('DELETE FROM wishlists WHERE user_id = $1', [userId]);
+        await client.query('DELETE FROM notifications WHERE user_id = $1', [userId]);
+        await client.query('DELETE FROM user_profiles WHERE user_id = $1', [userId]);
+        await client.query('DELETE FROM messages WHERE session_id IN (SELECT id FROM chat_sessions WHERE user_id = $1)', [userId]);
+        await client.query('DELETE FROM chat_sessions WHERE user_id = $1', [userId]);
     }
 }
 

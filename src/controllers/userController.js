@@ -32,6 +32,8 @@ class UserController {
                 phone: phone ? phone.trim() : null,
                 address: address ? address.trim() : null
             });
+            // Spec 006: tài khoản đã xoá (access token còn hạn ≤ 15 phút) không được ghi lại dữ liệu cá nhân
+            if (!updatedUser) throw new AppError('Không tìm thấy người dùng', 404);
 
             res.status(200).json({ 
                 message: 'Cập nhật thông tin thành công',

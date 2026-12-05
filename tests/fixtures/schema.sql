@@ -709,6 +709,7 @@ CREATE TABLE public.users (
     reset_password_expires timestamp without time zone,
     google_sub character varying(255),
     email_verified_at timestamp without time zone,
+    deleted_at timestamp without time zone,
     CONSTRAINT users_role_check CHECK (((role)::text = ANY ((ARRAY['CUSTOMER'::character varying, 'ADMIN'::character varying, 'CURATOR'::character varying])::text[])))
 );
 
@@ -1328,7 +1329,7 @@ ALTER TABLE ONLY public.orders
 --
 
 ALTER TABLE ONLY public.orders
-    ADD CONSTRAINT orders_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+    ADD CONSTRAINT orders_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE RESTRICT;
 
 
 --
