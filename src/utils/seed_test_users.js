@@ -1,8 +1,17 @@
+require('dotenv').config();
+
+// B38: mật khẩu KHÔNG ghi trong repo (repo public) — đặt SEED_PASSWORD trong .env local hoặc truyền khi chạy.
+// Kiểm tra TRƯỚC khi nạp database.js (nạp là chạy migration ngay) để thiếu biến thì dừng sạch.
+const password = process.env.SEED_PASSWORD;
+if (!password || password.length < 8) {
+    console.error('❌ Thieu SEED_PASSWORD (it nhat 8 ky tu). Vi du: SEED_PASSWORD=... npm run seed:users');
+    process.exit(1);
+}
+
 const pool = require('../config/database');
 const bcrypt = require('bcryptjs');
 
 async function seedTestUsers() {
-    const password = 'pasword123';
     const passwordHash = await bcrypt.hash(password, 10);
 
     const testUsers = [
@@ -39,7 +48,7 @@ async function seedTestUsers() {
             console.log(`✅ Da tao/cap nhat tai khoan: ${res.rows[0].email} [${res.rows[0].role}]`);
         }
         console.log('\n🎉 Da khoi tao thanh cong 3 tai khoan local test!');
-        console.log(`Mat khau chung cho ca 3 tai khoan la: ${password}`);
+        console.log('Mat khau: gia tri SEED_PASSWORD (khong in ra).');
     } catch (err) {
         console.error('❌ Loi khi khoi tao tai khoan test:', err.message);
     } finally {

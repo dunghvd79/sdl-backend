@@ -132,8 +132,9 @@ Cách nhanh nhất để chạy toàn bộ hệ thống (Postgres, Redis, Backen
     ```bash
     cd sdl-project
     node src/utils/migrate.js
-    node src/utils/seed_test_users.js
+    SEED_PASSWORD=<mật khẩu tuỳ chọn> node src/utils/seed_test_users.js
     ```
+    (Mật khẩu 3 tài khoản mẫu lấy từ biến `SEED_PASSWORD`, không ghi trong repo.)
 4.  **Truy cập hệ thống:**
     *   **Website (Frontend):** [http://localhost](http://localhost) (Cổng 80)
     *   **Backend API:** [http://localhost:3000](http://localhost:3000)

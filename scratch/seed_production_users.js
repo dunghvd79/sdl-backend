@@ -12,8 +12,11 @@ const pool = new Pool({
     }
 });
 
+// B38: mật khẩu KHÔNG ghi trong repo (repo public) — truyền qua biến môi trường khi chạy, không in ra
+const password = process.env.SEED_PASSWORD;
+if (!password || password.length < 12) { console.error('❌ Thiếu SEED_PASSWORD hoặc ngắn hơn 12 ký tự (tài khoản này nằm trên production).'); process.exit(1); }
+
 async function seedProductionUsers() {
-    const password = 'pasword123'; // Chú ý: pasword123 (chỉ có 1 chữ s)
     const passwordHash = await bcrypt.hash(password, 10);
 
     const testUsers = [
@@ -32,8 +35,8 @@ async function seedProductionUsers() {
                 DO UPDATE SET 
                 password_hash = EXCLUDED.password_hash,
                 full_name = EXCLUDED.full_name,
-                role = EXCLUDED.role,
-                is_active = true
+                role = EXCLUDED.role
+                -- Không đụng is_active: tài khoản đã bị admin khoá (B38) thì chạy lại script cũng không mở khoá
                 RETURNING id, email, role;
             `;
             const res = await pool.query(userQuery, [user.email, passwordHash, user.fullName, user.role]);
@@ -51,7 +54,7 @@ async function seedProductionUsers() {
             console.log(`✅ Đã tạo tài khoản: ${res.rows[0].email} [${res.rows[0].role}]`);
         }
         console.log('\n🎉 Khởi tạo tài khoản trên Production thành công!');
-        console.log(`Mật khẩu đăng nhập cho cả 3 tài khoản là: ${password}`);
+        console.log('Mật khẩu: giá trị SEED_PASSWORD bạn đã truyền vào (không in ra).');
     } catch (err) {
         console.error('❌ Lỗi khi khởi tạo tài khoản trên Production:', err.message);
     } finally {
