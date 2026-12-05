@@ -1,5 +1,12 @@
 const axios = require('axios');
 
+// B63: mọi giá trị động chèn vào template email phải escape — họ tên lấy từ Google (spec 005) không đi qua
+// sanitizeMiddleware, nên không được giả định "chuỗi người dùng đã lọc XSS".
+const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, ch => HTML_ESCAPES[ch]);
+}
+
 class EmailService {
     /**
      * Gửi email khôi phục mật khẩu qua Resend HTTP API
@@ -9,7 +16,8 @@ class EmailService {
      */
     static async sendResetPasswordEmail(toEmail, resetToken, userName = 'Thành viên') {
         const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
-        const resetLink = `${frontendUrl}/reset-password?token=${resetToken}`;
+        const resetLink = escapeHtml(`${frontendUrl}/reset-password?token=${encodeURIComponent(resetToken)}`);
+        const safeName = escapeHtml(userName || 'Thành viên'); // full_name có thể NULL
         const fromEmail = process.env.EMAIL_FROM || 'onboarding@resend.dev';
         const apiKey = process.env.RESEND_API_KEY;
 
@@ -100,7 +108,7 @@ class EmailService {
                         <h1 class="title">Smart Digital Library</h1>
                     </div>
                     <div class="content">
-                        <p class="greeting">Xin chào ${userName},</p>
+                        <p class="greeting">Xin chào ${safeName},</p>
                         <p>Chúng tôi đã nhận được yêu cầu đặt lại mật khẩu cho tài khoản của bạn tại Smart Digital Library.</p>
                         <p>Vui lòng click vào nút bên dưới để tiến hành thiết lập lại mật khẩu mới cho tài khoản của mình. Liên kết này sẽ hết hạn trong vòng <strong>15 phút</strong> vì lý do bảo mật.</p>
                         
