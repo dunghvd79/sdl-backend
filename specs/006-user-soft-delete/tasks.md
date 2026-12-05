@@ -128,10 +128,10 @@ giống hệt; dòng `users` đã ẩn danh; giỏ / wishlist / thông báo / h�
 
 - [X] T030 Chạy toàn bộ `npm test` → XANH (đọc số liệu, không phỏng đoán); `node --check` mọi file backend đã sửa
 - [X] T031 Chạy migration (thêm cột + đổi FK) **hai lần** trên DB dev `sdl_db` local; xác nhận `orders_user_id_fkey` = `r` và `users.deleted_at` tồn tại (KHÔNG chạy trên production bằng tay)
-- [ ] T032 Code review (skill `sdl-project:requesting-code-review`) trên diff backend + frontend; sửa Critical / Important; ghi Minor còn lại vào `docs/BACKLOG.md`
-- [ ] T033 [P] `CLAUDE.md` (repo backend): thêm 1–2 dòng quy ước — người dùng xoá mềm (`deleted_at`), truy vấn danh sách / thống kê người dùng phải lọc `deleted_at IS NULL`; FK tới dữ liệu giao dịch dùng `RESTRICT`
-- [ ] T034 [P] `docs/BACKLOG.md`: chuyển B94 xuống "Đã xong" kèm commit; mọi lỗi phát hiện trong lúc làm (ngoài phạm vi) ghi thành mục mới ngay khi thấy
-- [ ] T035 Quét diff không có bí mật; commit + push backend (`main`), commit + push frontend (`main`); cập nhật "Nhật ký thay đổi" trong `../PROJECT_CONTEXT.local.md`
+- [X] T032 Code review (skill `sdl-project:requesting-code-review`) trên diff backend + frontend; sửa Critical / Important; ghi Minor còn lại vào `docs/BACKLOG.md`
+- [X] T033 [P] `CLAUDE.md` (repo backend): thêm 1–2 dòng quy ước — người dùng xoá mềm (`deleted_at`), truy vấn danh sách / thống kê người dùng phải lọc `deleted_at IS NULL`; FK tới dữ liệu giao dịch dùng `RESTRICT`
+- [X] T034 [P] `docs/BACKLOG.md`: chuyển B94 xuống "Đã xong" kèm commit; mọi lỗi phát hiện trong lúc làm (ngoài phạm vi) ghi thành mục mới ngay khi thấy
+- [X] T035 Quét diff không có bí mật; commit + push backend (`main`), commit + push frontend (`main`); cập nhật "Nhật ký thay đổi" trong `../PROJECT_CONTEXT.local.md`
 - [ ] T036 Theo `quickstart.md`: hướng dẫn chủ dự án kiểm tra thủ công trên production + xem Render Logs có dòng migration
 
 ---
