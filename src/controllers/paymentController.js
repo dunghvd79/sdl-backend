@@ -27,8 +27,8 @@ class PaymentController {
                 return res.status(403).json({ error: 'Bạn không có quyền thanh toán cho đơn hàng này!' });
             }
 
-            // Lấy link thanh toán PayOS (VietQR) thực tế
-            const url = await PaymentService.createPayOSPaymentLink(order.id, order.total_amount);
+            // Link PayOS (VietQR): dùng lại link còn hiệu lực, chỉ tạo mới khi link cũ đã huỷ / hết hạn (B75)
+            const url = await PaymentService.getOrCreatePayOSLink(order.id);
 
             res.status(200).json({
                 message: 'Đã tạo URL thanh toán PayOS',

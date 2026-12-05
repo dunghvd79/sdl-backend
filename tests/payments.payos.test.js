@@ -59,19 +59,22 @@ async function createPendingOnlineOrder() {
 
     mockPayos.paymentRequests.create.mockResolvedValue({ checkoutUrl: 'https://pay.test/checkout' });
     await request(app).get(`/api/payments/url/${order.hashId}`).set(auth).expect(200);
+    // B75: orderCode gửi PayOS là mã riêng của giao dịch, không phải id đơn
+    const { rows: [payment] } = await pool.query("SELECT payos_order_code FROM payments WHERE order_id = $1", [order.id]);
+    const orderCode = Number(payment.payos_order_code);
 
     mockPayos.paymentRequests.get.mockResolvedValue({
         id: PAYMENT_LINK_ID,
-        orderCode: order.id,
+        orderCode,
         status: 'PAID'
     });
     mockPayos.webhooks.verify.mockResolvedValue({
-        orderCode: order.id,
+        orderCode,
         paymentLinkId: PAYMENT_LINK_ID,
         amount: Number(order.total_amount)
     });
 
-    return { orderId: order.id, bookId: book.id };
+    return { orderId: order.id, orderCode, bookId: book.id };
 }
 
 async function getInventory(bookId) {
@@ -91,10 +94,10 @@ function callReturnUrl() {
     return request(app).get(`/api/payments/payos_return?id=${PAYMENT_LINK_ID}&code=00&status=PAID`);
 }
 
-function callWebhook(orderId) {
+function callWebhook(orderCode) {
     return request(app)
         .post('/api/payments/payos_webhook')
-        .send({ code: '00', desc: 'success', success: true, data: { orderCode: orderId }, signature: 'sig' });
+        .send({ code: '00', desc: 'success', success: true, data: { orderCode }, signature: 'sig' });
 }
 
 const STOCK_AFTER_ONE_SALE = {
@@ -131,19 +134,19 @@ describe('Xử lý kết quả thanh toán PayOS', () => {
     });
 
     test('webhook đến sau return URL không trừ kho thêm', async () => {
-        const { orderId, bookId } = await createPendingOnlineOrder();
+        const { orderCode, bookId } = await createPendingOnlineOrder();
 
         await callReturnUrl();
-        const webhook = await callWebhook(orderId);
+        const webhook = await callWebhook(orderCode);
 
         expect(webhook.status).toBe(200);
         expect(await getInventory(bookId)).toEqual(STOCK_AFTER_ONE_SALE);
     });
 
     test('return URL và webhook đến đồng thời chỉ trừ kho một lần', async () => {
-        const { orderId, bookId } = await createPendingOnlineOrder();
+        const { orderId, orderCode, bookId } = await createPendingOnlineOrder();
 
-        await Promise.all([callReturnUrl(), callWebhook(orderId), callReturnUrl()]);
+        await Promise.all([callReturnUrl(), callWebhook(orderCode), callReturnUrl()]);
 
         expect(await getOrderStatus(orderId)).toBe('CONFIRMED');
         expect(await getInventory(bookId)).toEqual(STOCK_AFTER_ONE_SALE);

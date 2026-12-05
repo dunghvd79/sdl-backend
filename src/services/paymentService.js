@@ -88,38 +88,113 @@ function getPayOS() {
     return payosInstance;
 }
 
+const GATEWAY_UNAVAILABLE_MESSAGE = 'Không kết nối được cổng thanh toán, vui lòng thử lại sau.';
+
+// Lỗi gọi PayOS (mạng, PayOS từ chối...) → 503 tiếng Việt, không lộ thông điệp gốc ra ngoài
+async function callGateway(fn) {
+    try {
+        return await fn();
+    } catch (err) {
+        console.error('❌ [PayOS] Gọi cổng thanh toán lỗi:', err && err.message);
+        throw new AppError(GATEWAY_UNAVAILABLE_MESSAGE, 503, 'PAYMENT_GATEWAY_UNAVAILABLE');
+    }
+}
+
+// Trạng thái link cũ được phép thay bằng link mới. PENDING chỉ gặp ở link kiểu cũ không lưu URL (huỷ trước khi thay);
+// UNKNOWN: link kiểu cũ tra không được. Trạng thái khác (PROCESSING, UNDERPAID, ...) → không tạo link mới.
+const REPLACEABLE_LINK_STATES = new Set(['PENDING', 'CANCELLED', 'EXPIRED', 'FAILED', 'UNKNOWN']);
+const PAYMENT_IN_PROGRESS_MESSAGE = 'Giao dịch trước của đơn hàng đang được xử lý, vui lòng kiểm tra lại sau ít phút.';
+
+// Trạng thái link PayOS của một giao dịch đang PENDING. Link kiểu cũ (trước B75) dùng orderCode = id đơn và có thể
+// chưa từng được tạo trên PayOS (lỗi giữa chừng) → tra không được thì coi như đã chết, tạo link mới.
+async function existingLinkState(payos, payment, orderId) {
+    const isLegacy = payment.payos_order_code === null;
+    const orderCode = isLegacy ? orderId : Number(payment.payos_order_code);
+    try {
+        const info = await payos.paymentRequests.get(orderCode);
+        return { status: info.status, linkId: info.id, orderCode };
+    } catch (err) {
+        if (isLegacy) return { status: 'UNKNOWN', orderCode };
+        console.error('❌ [PayOS] Gọi cổng thanh toán lỗi:', err && err.message);
+        throw new AppError(GATEWAY_UNAVAILABLE_MESSAGE, 503, 'PAYMENT_GATEWAY_UNAVAILABLE');
+    }
+}
+
+function buildLinkRequest(payment, orderId) {
+    const backendUrl = process.env.BACKEND_URL || 'http://localhost:3000';
+    return {
+        orderCode: Number(payment.payos_order_code),
+        amount: Math.round(Number(payment.amount)),
+        description: `Thanh toan don hang #${orderId}`,
+        cancelUrl: `${backendUrl}/api/payments/payos_cancel`,
+        returnUrl: `${backendUrl}/api/payments/payos_return`
+    };
+}
+
 class PaymentService {
     // ----------------------------------------------------
     // CÁC HÀM XỬ LÝ PAYOS
     // ----------------------------------------------------
 
-    // 1. Tạo Link thanh toán PayOS (VietQR) thực tế
-    static async createPayOSPaymentLink(orderId, amount) {
-        // Lưu lịch sử giao dịch ban đầu với trạng thái PENDING
-        const payment = await Payment.create(orderId, amount, 'PAYOS');
-
+    // 1. Lấy link thanh toán PayOS cho đơn (B75: "Thanh toán lại" không tạo link / dòng payments trùng)
+    // Khoá dòng đơn hàng suốt quá trình → bấm hai lần đồng thời chỉ ra một link.
+    // - Link gần nhất còn PENDING trên PayOS → trả lại đúng link đó.
+    // - PayOS báo đã PAID (webhook chưa kịp về) → ghi nhận thanh toán, báo 409.
+    // - Đã huỷ / hết hạn (hoặc link kiểu cũ không lưu URL) → tạo link mới với orderCode MỚI
+    //   (PayOS không nhận lại orderCode đã dùng).
+    static async getOrCreatePayOSLink(orderId) {
         const payos = getPayOS();
+        const client = await pool.connect();
+        let paid = null;
+        let checkoutUrl = null;
+        try {
+            await client.query('BEGIN');
+            const { rows: [order] } = await client.query(
+                'SELECT id, status, total_amount FROM orders WHERE id = $1 FOR UPDATE', [orderId]
+            );
+            if (!order || order.status !== 'PENDING') {
+                throw new AppError('Đơn hàng này không ở trạng thái chờ thanh toán', 400);
+            }
 
-        const orderCode = Number(orderId);
-        if (isNaN(orderCode)) {
-            throw new Error('Mã đơn hàng không hợp lệ (Phải là số nguyên để gửi tới PayOS)');
+            const latest = await Payment.latestPayOS(client, orderId);
+            if (latest && latest.status === 'PENDING') {
+                const state = await existingLinkState(payos, latest, orderId);
+                if (state.status === 'PAID') {
+                    paid = { paymentId: latest.id, linkId: state.linkId };
+                } else if (state.status === 'PENDING' && latest.checkout_url) {
+                    checkoutUrl = latest.checkout_url;
+                } else if (!REPLACEABLE_LINK_STATES.has(state.status)) {
+                    // PROCESSING / UNDERPAID: tiền đang về trên link cũ → tạo link mới có thể khiến khách trả hai lần
+                    throw new AppError(PAYMENT_IN_PROGRESS_MESSAGE, 409, 'PAYMENT_IN_PROGRESS');
+                } else {
+                    if (state.status === 'PENDING') {
+                        // Link kiểu cũ còn mở nhưng không lưu URL: huỷ để khách không trả tiền hai lần
+                        await callGateway(() => payos.paymentRequests.cancel(state.orderCode, 'Tạo lại link thanh toán'));
+                    }
+                    await Payment.markFailed(client, latest.id);
+                }
+            }
+
+            if (!paid && !checkoutUrl) {
+                const payment = await Payment.createPayOS(client, orderId, order.total_amount);
+                const link = await callGateway(() => payos.paymentRequests.create(buildLinkRequest(payment, orderId)));
+                await Payment.setCheckoutUrl(client, payment.id, link.checkoutUrl);
+                checkoutUrl = link.checkoutUrl;
+            }
+            await client.query('COMMIT');
+        } catch (err) {
+            await client.query('ROLLBACK');
+            throw err;
+        } finally {
+            client.release();
         }
 
-        // URL phản hồi
-        const backendUrl = process.env.BACKEND_URL || 'http://localhost:3000';
-        const returnUrl = `${backendUrl}/api/payments/payos_return`;
-        const cancelUrl = `${backendUrl}/api/payments/payos_cancel`;
-
-        const paymentData = {
-            orderCode: orderCode,
-            amount: Math.round(amount),
-            description: `Thanh toan don hang #${orderId}`,
-            cancelUrl: cancelUrl,
-            returnUrl: returnUrl
-        };
-
-        const paymentLink = await payos.paymentRequests.create(paymentData);
-        return paymentLink.checkoutUrl;
+        if (paid) {
+            // Ngoài transaction trên: confirmPaidOrder tự mở transaction và khoá đơn (idempotent với webhook)
+            await confirmPaidOrder(orderId, paid.paymentId, paid.linkId, `Xuất kho bán hàng (PayOS Đơn hàng #${orderId})`);
+            throw new AppError('Đơn hàng này đã được thanh toán.', 409, 'ORDER_ALREADY_PAID');
+        }
+        return checkoutUrl;
     }
 
     // 2. Xác thực và xử lý thanh toán từ PayOS (gọi khi redirect)
@@ -132,13 +207,12 @@ class PaymentService {
             throw new Error('Không lấy được thông tin chi tiết của link thanh toán từ PayOS');
         }
 
-        const orderId = paymentLinkInfo.orderCode;
-        
-        // Tìm giao dịch tương ứng trong CSDL
-        const payment = await Payment.findByOrderId(orderId);
+        // Tìm giao dịch theo orderCode PayOS (B75: không còn bằng id đơn với link mới)
+        const payment = await Payment.findByPayOSOrderCode(paymentLinkInfo.orderCode);
         if (!payment) {
-            throw new AppError('Không tìm thấy giao dịch thanh toán cho đơn hàng #' + orderId, 400);
+            throw new AppError('Không tìm thấy giao dịch thanh toán cho mã thanh toán #' + paymentLinkInfo.orderCode, 400);
         }
+        const orderId = payment.order_id;
 
         // Nếu trạng thái là PAID (Đã thanh toán thành công)
         if (paymentLinkInfo.status === 'PAID') {
@@ -161,13 +235,12 @@ class PaymentService {
             throw new AppError('Chữ ký Webhook của PayOS không hợp lệ', 400);
         }
 
-        const orderId = verifiedData.orderCode;
-        
-        // Tìm giao dịch tương ứng trong CSDL
-        const payment = await Payment.findByOrderId(orderId);
+        // Tìm giao dịch theo orderCode PayOS (B75: không còn bằng id đơn với link mới)
+        const payment = await Payment.findByPayOSOrderCode(verifiedData.orderCode);
         if (!payment) {
-            throw new AppError('Không tìm thấy giao dịch thanh toán cho đơn hàng #' + orderId, 400);
+            throw new AppError('Không tìm thấy giao dịch thanh toán cho mã thanh toán #' + verifiedData.orderCode, 400);
         }
+        const orderId = payment.order_id;
 
         // Webhook gửi thông tin thành công qua trường code = "00"
         if (webhookBody.success || webhookBody.code === '00') {

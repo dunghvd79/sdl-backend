@@ -422,6 +422,20 @@ if (process.env.NODE_ENV !== 'test') pool.query('SELECT NOW()', async (err, res)
             console.error('❌ Migration đăng nhập Google gặp lỗi:', googleErr.message);
         }
 
+        // B75: mỗi link PayOS một orderCode riêng lấy từ sequence (dải ≥ 1 tỉ để không trùng orderCode = id đơn
+        // của link kiểu cũ) + lưu checkout_url để "Thanh toán lại" dùng lại link còn hiệu lực
+        try {
+            await pool.query(`
+                ALTER TABLE payments ADD COLUMN IF NOT EXISTS checkout_url TEXT;
+                ALTER TABLE payments ADD COLUMN IF NOT EXISTS payos_order_code BIGINT;
+                CREATE SEQUENCE IF NOT EXISTS payos_order_code_seq START WITH 1000000000;
+                CREATE UNIQUE INDEX IF NOT EXISTS payments_payos_order_code_key ON payments (payos_order_code);
+            `);
+            console.log('✅ Migration: Đã kiểm tra/thêm payments.checkout_url, payments.payos_order_code.');
+        } catch (payosCodeErr) {
+            console.error('❌ Migration payments.payos_order_code gặp lỗi:', payosCodeErr.message);
+        }
+
         // Spec 006 — xoá tài khoản là xoá mềm + ẩn danh hoá: NULL = tài khoản đang tồn tại
         try {
             await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP NULL');

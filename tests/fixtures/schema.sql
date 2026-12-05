@@ -1439,3 +1439,9 @@ CREATE INDEX IF NOT EXISTS idx_payments_order_id ON public.payments (order_id);
 CREATE INDEX IF NOT EXISTS idx_reviews_user_id ON public.reviews (user_id);
 CREATE INDEX IF NOT EXISTS idx_user_coupons_coupon_id ON public.user_coupons (coupon_id);
 CREATE INDEX IF NOT EXISTS idx_wishlists_book_id ON public.wishlists (book_id);
+
+-- B75: mỗi link PayOS một orderCode riêng (dải ≥ 1 tỉ, không trùng orderCode = id đơn của link kiểu cũ) + lưu link để dùng lại
+ALTER TABLE public.payments ADD COLUMN IF NOT EXISTS checkout_url text;
+ALTER TABLE public.payments ADD COLUMN IF NOT EXISTS payos_order_code bigint;
+CREATE SEQUENCE IF NOT EXISTS public.payos_order_code_seq START WITH 1000000000;
+CREATE UNIQUE INDEX IF NOT EXISTS payments_payos_order_code_key ON public.payments (payos_order_code);
