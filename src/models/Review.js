@@ -18,8 +18,10 @@ class Review {
     static async getByBookId(bookId) {
         const query = `
             SELECT r.*, 
+                   -- Trang công khai: KHÔNG BAO GIỜ trả email (B96). Ưu tiên tên hồ sơ → họ tên tài khoản → "Khách hàng"
                    CASE WHEN u.deleted_at IS NOT NULL THEN 'Người dùng đã xoá'
-                        ELSE COALESCE(up.full_name, u.email) END as user_name,
+                        ELSE COALESCE(NULLIF(BTRIM(up.full_name), ''), NULLIF(BTRIM(u.full_name), ''), 'Khách hàng')
+                   END as user_name,
                    up.avatar_url,
                    EXISTS(
                        SELECT 1 
