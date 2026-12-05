@@ -6,6 +6,7 @@ const { encodeBookId } = require('../utils/hashids');
 const { getCache, setCache, clearCachePattern } = require('../config/redis');
 const { staffAccess, sendTokenExpired } = require('../middleware/auth');
 const Inventory = require('../models/Inventory');
+const AppError = require('../utils/AppError');
 
 // B78: cache sách KHÔNG chứa tồn kho — tồn kho đổi theo từng đơn hàng, nếu nằm trong cache thì mỗi đơn phải xoá toàn
 // bộ `books:*`. Ghi cache thì bỏ hai trường tồn kho; đọc từ cache thì ghép tồn kho mới từ bảng inventory.
@@ -173,6 +174,10 @@ class BookController {
 
             res.status(200).json({ message: `Đã xóa sách ID=${id} thành công!` });
         } catch (err) {
+            // B93: khoá ngoại order_items → books là RESTRICT — sách đã bán thì giữ lại để đơn cũ còn nguyên dòng hàng
+            if (err.code === '23503' && err.table === 'order_items') {
+                return next(new AppError('Sách đã có trong đơn hàng nên không thể xoá. Hãy chuyển sách sang trạng thái Tạm ẩn để ngừng bán.', 400));
+            }
             next(err);
         }
     }

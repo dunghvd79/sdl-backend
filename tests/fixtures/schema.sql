@@ -1304,7 +1304,7 @@ ALTER TABLE ONLY public.notifications
 --
 
 ALTER TABLE ONLY public.order_items
-    ADD CONSTRAINT order_items_book_id_fkey FOREIGN KEY (book_id) REFERENCES public.books(id) ON DELETE CASCADE;
+    ADD CONSTRAINT order_items_book_id_fkey FOREIGN KEY (book_id) REFERENCES public.books(id) ON DELETE RESTRICT;
 
 
 --

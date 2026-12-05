@@ -441,6 +441,15 @@ if (process.env.NODE_ENV !== 'test') pool.query('SELECT NOW()', async (err, res)
             console.error('❌ Migration inventory_qty_check gặp lỗi (dữ liệu kho cũ vi phạm?):', invErr.message);
         }
 
+        // B93: xoá sách không được xoá theo dòng hàng của đơn cũ — khoá ngoại order_items → books thành RESTRICT
+        try {
+            const { ORDER_ITEMS_BOOK_FK_RESTRICT_SQL } = require('./foreignKeys');
+            await pool.query(ORDER_ITEMS_BOOK_FK_RESTRICT_SQL);
+            console.log('✅ Migration: Khoá ngoại order_items → books là ON DELETE RESTRICT.');
+        } catch (fkErr) {
+            console.error('❌ Migration khoá ngoại order_items → books gặp lỗi:', fkErr.message);
+        }
+
         // B84: index cho mọi khoá ngoại (danh sách và lý do trong config/indexes.js). Từng câu riêng: bảng nào
         // chưa có (vd bảng của AI service) thì chỉ ghi log, các index khác vẫn được tạo. Bảng còn nhỏ nên
         // CREATE INDEX thường (khoá ghi trong vài mili-giây) là đủ, không cần CONCURRENTLY.
