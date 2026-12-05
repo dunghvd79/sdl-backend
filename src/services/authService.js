@@ -151,22 +151,17 @@ class AuthService {
     static async login({ email, password }, meta = {}) {
         // 1. Tìm user bằng email
         const user = await User.findByEmail(email);
-        if (!user) {
+
+        // 2. Kiểm tra mật khẩu TRƯỚC mọi câu báo khác (B32): email không tồn tại, tài khoản chỉ dùng Google
+        // (spec 005, không có mật khẩu) hay sai mật khẩu đều chạy bcrypt (băm giả khi không có hash) và trả cùng
+        // một câu → không dò được email nào có tài khoản, kể cả qua thời gian phản hồi.
+        const isPasswordValid = await User.verifyPassword(password, user ? user.password_hash : null);
+        if (!user || !isPasswordValid) {
             throw new AppError('Email hoặc mật khẩu không chính xác!', 401);
         }
 
-        if (user.is_active === false) {
-            throw new AppError('Tài khoản của bạn đã bị khóa bởi quản trị viên!', 401);
-        }
-
-        // 2. Kiểm tra mật khẩu. Tài khoản chỉ dùng Google không có mật khẩu (spec 005): báo đúng câu sai mật khẩu
-        // (không lộ tài khoản dùng Google) và không đưa NULL vào bcrypt (bcryptjs ném lỗi → 500).
-        const isPasswordValid = user.password_hash
-            ? await User.verifyPassword(password, user.password_hash)
-            : false;
-        if (!isPasswordValid) {
-            throw new AppError('Email hoặc mật khẩu không chính xác!', 401);
-        }
+        // Chỉ người biết đúng mật khẩu mới biết tài khoản đang bị khoá (B32)
+        if (user.is_active === false) throw accountLockedError();
 
         // 3. Cấp phiên trong khoá phiên của user, sau khi đọc lại mật khẩu: bcrypt chạy ngoài khoá, trong lúc
         // đó liên kết Google (spec 005) hay đổi mật khẩu có thể đã huỷ mật khẩu cũ + mọi phiên → không cấp nữa.

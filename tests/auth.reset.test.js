@@ -10,6 +10,7 @@ const app = require('../src/config/app');
 const pool = require('../src/config/database');
 const { queueResetPasswordEmail } = require('../src/queues/emailQueue');
 const { resetDb, createUser, closeAll } = require('./helpers/db');
+const { settleBackground } = require('../src/utils/background');
 const { loginViaApi, refresh } = require('./helpers/auth');
 
 let user;
@@ -37,6 +38,7 @@ function reset(token, newPassword = 'matkhaumoi123') {
 
 async function requestResetToken() {
     await forgot(user.email).expect(200);
+    await settleBackground(); // B31: quên mật khẩu chạy nền
     return queueResetPasswordEmail.mock.calls.at(-1)[1];
 }
 
@@ -44,6 +46,7 @@ describe('US4: quên và đặt lại mật khẩu', () => {
     test('email có và không có trong hệ thống nhận phản hồi giống hệt nhau', async () => {
         const known = await forgot(user.email);
         const unknown = await forgot('khong-ton-tai@test.vn');
+        await settleBackground(); // B31: quên mật khẩu chạy nền
 
         expect(known.status).toBe(200);
         expect(unknown.status).toBe(known.status);

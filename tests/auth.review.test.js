@@ -13,6 +13,7 @@ const RefreshToken = require('../src/models/RefreshToken');
 const AuthService = require('../src/services/authService');
 const { queueResetPasswordEmail } = require('../src/queues/emailQueue');
 const { resetDb, createUser, closeAll } = require('./helpers/db');
+const { settleBackground } = require('../src/utils/background');
 const { ORIGIN, getRefreshCookie, loginViaApi, refresh, bearer, signTestToken } = require('./helpers/auth');
 
 let user;
@@ -84,6 +85,7 @@ describe('Review: thu hồi phiên không bị race với xoay vòng', () => {
 describe('Review: đặt lại mật khẩu là một giao dịch', () => {
     test('thu hồi phiên lỗi thì mật khẩu không bị đổi và mã đặt lại vẫn dùng được', async () => {
         await request(app).post('/api/auth/forgot-password').send({ email: user.email }).expect(200);
+        await settleBackground(); // B31: quên mật khẩu chạy nền
         const rawToken = queueResetPasswordEmail.mock.calls.at(-1)[1];
         jest.spyOn(RefreshToken, 'revokeAllForUser').mockRejectedValueOnce(new Error('db down'));
         jest.spyOn(console, 'error').mockImplementation(() => {});

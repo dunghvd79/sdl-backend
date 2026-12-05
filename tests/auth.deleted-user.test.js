@@ -11,6 +11,7 @@ const app = require('../src/config/app');
 const pool = require('../src/config/database');
 const { queueResetPasswordEmail } = require('../src/queues/emailQueue');
 const { resetDb, createUser, closeAll } = require('./helpers/db');
+const { settleBackground } = require('../src/utils/background');
 const { ORIGIN, loginViaApi, refresh } = require('./helpers/auth');
 const { loginAs } = require('./helpers/fixtures');
 const { TEST_GOOGLE_CLIENT_ID, testCerts, uniqueSub, signGoogleIdToken } = require('./helpers/google');
@@ -81,6 +82,7 @@ describe('Spec 006 US2: tài khoản đã xoá không dùng lại được', () 
 
         const deleted = await request(app).post('/api/auth/forgot-password').send({ email: user.email });
         const unknown = await request(app).post('/api/auth/forgot-password').send({ email: `khongco-${testIndex}@test.vn` });
+        await settleBackground(); // B31: quên mật khẩu chạy nền
 
         expect([deleted.status, deleted.body]).toEqual([unknown.status, unknown.body]);
         expect(queueResetPasswordEmail).not.toHaveBeenCalled();

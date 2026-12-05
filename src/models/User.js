@@ -4,6 +4,9 @@
 const pool = require('../config/database');
 const bcrypt = require('bcryptjs');
 
+// Băm giả cùng độ khó (10) với mật khẩu thật, dùng khi không có hash để so (B32)
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync('khong-phai-mat-khau-cua-ai', 10);
+
 // Email không phân biệt hoa thường (B55): lưu chữ thường, tìm bằng LOWER(email).
 // DB có unique index trên LOWER(email) (migration trong config/database.js).
 function normalizeEmail(email) {
@@ -110,7 +113,13 @@ class User {
     }
 
     // So sánh mật khẩu người dùng nhập với mật khẩu đã hash trong DB
+    // Không có hash (email không tồn tại / tài khoản chỉ dùng Google) vẫn chạy bcrypt với băm giả rồi trả false:
+    // thời gian phản hồi giống sai mật khẩu, không dò được email nào có tài khoản (B32). Không đưa NULL vào bcrypt.
     static async verifyPassword(plainPassword, hashedPassword) {
+        if (!hashedPassword) {
+            await bcrypt.compare(String(plainPassword), DUMMY_PASSWORD_HASH);
+            return false;
+        }
         return bcrypt.compare(plainPassword, hashedPassword);
     }
 

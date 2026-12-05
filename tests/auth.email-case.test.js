@@ -9,6 +9,7 @@ const app = require('../src/config/app');
 const pool = require('../src/config/database');
 const { queueResetPasswordEmail } = require('../src/queues/emailQueue');
 const { resetDb, closeAll } = require('./helpers/db');
+const { settleBackground } = require('../src/utils/background');
 
 afterAll(async () => {
     await closeAll();
@@ -69,6 +70,7 @@ describe('B55: email không phân biệt hoa thường', () => {
         await insertLegacyUser('Quen@Test.vn');
 
         await request(app).post('/api/auth/forgot-password').send({ email: 'QUEN@test.VN' }).expect(200);
+        await settleBackground(); // B31: quên mật khẩu chạy nền
 
         expect(queueResetPasswordEmail).toHaveBeenCalledTimes(1);
         expect(queueResetPasswordEmail.mock.calls[0][0]).toBe('Quen@Test.vn');

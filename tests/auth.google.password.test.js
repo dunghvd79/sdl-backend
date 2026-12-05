@@ -10,6 +10,7 @@ const { OAuth2Client } = require('google-auth-library');
 const app = require('../src/config/app');
 const { queueResetPasswordEmail } = require('../src/queues/emailQueue');
 const { resetDb, createUser, closeAll } = require('./helpers/db');
+const { settleBackground } = require('../src/utils/background');
 const { ORIGIN, bearer } = require('./helpers/auth');
 const { TEST_GOOGLE_CLIENT_ID, testCerts, uniqueSub, signGoogleIdToken } = require('./helpers/google');
 
@@ -80,6 +81,7 @@ describe('US3: tài khoản chỉ dùng Google với chức năng mật khẩu',
         const { sub, email } = await googleOnlyAccount();
 
         await request(app).post('/api/auth/forgot-password').send({ email }).expect(200);
+        await settleBackground(); // B31: quên mật khẩu chạy nền
         expect(queueResetPasswordEmail).toHaveBeenCalledTimes(1);
         const token = queueResetPasswordEmail.mock.calls[0][1];
         await request(app).post('/api/auth/reset-password').send({ token, newPassword: 'matkhaumoi123' }).expect(200);

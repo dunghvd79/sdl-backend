@@ -1,6 +1,7 @@
 const AuthService = require('../services/authService');
 const AppError = require('../utils/AppError');
 const { setRefreshCookie, clearRefreshCookie, readRefreshCookie } = require('../utils/authTokens');
+const { runInBackground } = require('../utils/background');
 
 function sessionMeta(req) {
     const userAgent = req.headers['user-agent'];
@@ -137,7 +138,9 @@ class AuthController {
         try {
             const { email } = req.body;
 
-            await AuthService.forgotPassword({ email: email.trim() });
+            // Tra email / lưu mã / xếp hàng email chạy NỀN, trả lời ngay: email có hay không có tài khoản đều phản hồi
+            // nhanh như nhau (B31 — trước đây email có thật chậm hơn vì phải ghi DB + đẩy vào Redis).
+            runInBackground('quên mật khẩu', () => AuthService.forgotPassword({ email: email.trim() }));
 
             // Cùng một phản hồi dù email có tồn tại hay không (chống dò tài khoản, spec 002 FR-010)
             res.status(200).json({
