@@ -1,20 +1,17 @@
 // Bước 7 lộ trình (backlog B8, B9, B10): gỡ route giả lập/hỏng, upload không tin đuôi file của client.
-const fs = require('fs');
-const path = require('path');
+// B14: ảnh lưu trên Cloudinary (mock service) — kiểm rằng loại ảnh gửi đi lấy theo MIME đã lọc, không theo tên file.
+jest.mock('../src/services/imageStorage', () => ({ uploadCover: jest.fn() }));
 const request = require('supertest');
+const { uploadCover } = require('../src/services/imageStorage');
 const app = require('../src/config/app');
 const { resetDb, closeAll } = require('./helpers/db');
 const { loginAs } = require('./helpers/fixtures');
 
-const UPLOAD_DIR = path.join(__dirname, '../public/uploads/covers');
 const PNG_1X1 = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
     'base64'
 );
-const createdFiles = [];
-
 afterAll(async () => {
-    for (const file of createdFiles) fs.rmSync(path.join(UPLOAD_DIR, file), { force: true });
     await closeAll();
 });
 
@@ -39,9 +36,10 @@ describe('B9: route webhook hỏng đã được gỡ', () => {
     });
 });
 
-describe('B10: upload lấy đuôi file theo loại ảnh, không theo tên client gửi', () => {
-    test('tên file .html nhưng nội dung ảnh PNG → lưu đuôi .png', async () => {
+describe('B10 (sau B14): loại ảnh gửi lên Cloudinary lấy theo MIME đã lọc, không theo tên file client gửi', () => {
+    test('tên file .html nhưng nội dung ảnh PNG → gửi đi như image/png', async () => {
         const { auth } = await loginAs('ADMIN');
+        uploadCover.mockResolvedValue({ url: 'https://res.cloudinary.com/demo/image/upload/v1/c/x', publicId: 'c/x' });
 
         const res = await request(app)
             .post('/api/upload/cover')
@@ -49,7 +47,7 @@ describe('B10: upload lấy đuôi file theo loại ảnh, không theo tên clie
             .attach('cover', PNG_1X1, { filename: 'evil.html', contentType: 'image/png' });
 
         expect(res.status).toBe(200);
-        createdFiles.push(res.body.data.filename);
-        expect(res.body.data.filename).toMatch(/\.png$/);
+        expect(uploadCover).toHaveBeenCalledWith(expect.any(Buffer), 'image/png');
+        expect(res.body.data.url).not.toMatch(/\.html/);
     });
 });

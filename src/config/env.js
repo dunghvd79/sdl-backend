@@ -3,6 +3,8 @@
 // - warnings: cấu hình làm một tính năng hỏng âm thầm (vd email không gửi được) → in cảnh báo rõ trong log.
 // Thông báo chỉ nêu tên biến, không bao giờ in giá trị.
 
+const { missingConfig: missingCloudinaryConfig } = require('../services/imageStorage');
+
 const MIN_JWT_SECRET_LENGTH = 32;
 // Resend chỉ gửi từ tên miền đã xác minh; hộp thư công cộng không xác minh được
 const PUBLIC_MAIL_DOMAINS = ['gmail.com', 'googlemail.com', 'yahoo.com', 'outlook.com', 'hotmail.com', 'live.com', 'icloud.com'];
@@ -34,6 +36,12 @@ function checkEnv(env = process.env) {
     // Spec 005: không có Client ID thì /auth/google trả 503 — tính năng tắt, server vẫn chạy (constitution V)
     if (isBlank(env.GOOGLE_CLIENT_ID)) {
         warnings.push('Thiếu GOOGLE_CLIENT_ID: đăng nhập bằng Google bị tắt.');
+    }
+
+    // B14: ảnh bìa lưu trên Cloudinary; thiếu cấu hình thì /upload/cover trả 503, server vẫn chạy
+    const missingCloudinary = missingCloudinaryConfig(env);
+    if (missingCloudinary.length > 0) {
+        warnings.push(`Thiếu ${missingCloudinary.join(', ')}: upload ảnh bìa bị tắt.`);
     }
 
     return { errors, warnings };

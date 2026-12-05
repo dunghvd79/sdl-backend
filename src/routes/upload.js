@@ -1,45 +1,17 @@
 const express = require('express');
 const multer = require('multer');
-const path = require('path');
-const fs = require('fs');
 const { verifyToken, requireRole } = require('../middleware/auth');
 const AppError = require('../utils/AppError');
+const { uploadCover } = require('../services/imageStorage');
 
 const rl = require('../middleware/rateLimits');
 
 const router = express.Router();
 
-// ─── Cấu hình Multer: Lưu file vào thư mục public/uploads/covers ───────────
-
-const UPLOAD_DIR = path.join(__dirname, '../../public/uploads/covers');
-
-// Đảm bảo thư mục tồn tại
-if (!fs.existsSync(UPLOAD_DIR)) {
-    fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-}
-
-const MIME_EXTENSIONS = {
-    'image/jpeg': '.jpg',
-    'image/jpg': '.jpg',
-    'image/png': '.png',
-    'image/webp': '.webp',
-    'image/gif': '.gif'
-};
-
-const storage = multer.diskStorage({
-    destination: (req, file, cb) => {
-        cb(null, UPLOAD_DIR);
-    },
-    filename: (req, file, cb) => {
-        // Đặt tên file: cover-<timestamp>-<random>.<ext>
-        // VD: cover-1716374800000-abc123.jpg
-        // Đuôi file lấy theo loại ảnh đã được fileFilter chấp nhận, KHÔNG theo tên client gửi
-        // (tránh lưu .html/.svg rồi phục vụ như trang web — backlog B10)
-        const ext = MIME_EXTENSIONS[file.mimetype];
-        const uniqueName = `cover-${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`;
-        cb(null, uniqueName);
-    }
-});
+// ─── Cấu hình Multer: giữ file trong bộ nhớ rồi đẩy lên Cloudinary ───────────
+// B14: KHÔNG lưu xuống đĩa — đĩa của Render bị xoá mỗi lần deploy/restart nên ảnh sẽ mất.
+// Ảnh tối đa 5MB nên giữ trong RAM là an toàn.
+const storage = multer.memoryStorage();
 
 // Kiểm tra loại file (chỉ chấp nhận ảnh)
 const fileFilter = (req, file, cb) => {
@@ -61,21 +33,21 @@ const upload = multer({
 
 // ─── Route: POST /api/upload/cover ──────────────────────────────────────────
 // Chỉ Admin và Curator mới được upload
-router.post('/cover', verifyToken, requireRole(['ADMIN', 'CURATOR']), rl.writeLimiter, upload.single('cover'), (req, res, next) => {
+router.post('/cover', verifyToken, requireRole(['ADMIN', 'CURATOR']), rl.writeLimiter, upload.single('cover'), async (req, res, next) => {
     try {
         if (!req.file) {
             return res.status(400).json({ error: 'Không tìm thấy file ảnh trong request' });
         }
 
-        // Tạo URL công khai trỏ đến file đã lưu
-        // Frontend sẽ gọi URL này để hiển thị ảnh bìa
-        const fileUrl = `/uploads/covers/${req.file.filename}`;
+        // Loại ảnh gửi đi lấy theo MIME đã qua fileFilter, KHÔNG theo tên file client gửi (B10).
+        // URL trả về là https tuyệt đối; frontend (getImageUrl) dùng thẳng, ảnh cũ /uploads/... vẫn hiển thị được.
+        const { url, publicId } = await uploadCover(req.file.buffer, req.file.mimetype);
 
         res.status(200).json({
             message: 'Upload ảnh bìa thành công!',
             data: {
-                url: fileUrl,
-                filename: req.file.filename,
+                url,
+                filename: publicId,
                 size: req.file.size,
                 mimetype: req.file.mimetype
             }

@@ -6,10 +6,23 @@ const GOOD = {
     JWT_SECRET: 'x'.repeat(48),
     RESEND_API_KEY: 're_test_key',
     EMAIL_FROM: 'no-reply@pigeon-bookstore.vn',
-    GOOGLE_CLIENT_ID: 'abc.apps.googleusercontent.com'
+    GOOGLE_CLIENT_ID: 'abc.apps.googleusercontent.com',
+    CLOUDINARY_CLOUD_NAME: 'demo-cloud',
+    CLOUDINARY_API_KEY: '123456',
+    CLOUDINARY_API_SECRET: 'bi-mat'
 };
 
 describe('checkEnv', () => {
+    it('B14: thiếu một biến CLOUDINARY_* → cảnh báo upload ảnh bị tắt, nêu tên biến thiếu, không in giá trị', () => {
+        for (const name of ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET']) {
+            const { errors, warnings } = checkEnv({ ...GOOD, [name]: ' ' });
+            expect(errors).toEqual([]);
+            expect(warnings).toEqual([expect.stringContaining(name)]);
+            expect(warnings[0]).toContain('upload ảnh');
+            expect(warnings[0]).not.toContain('bi-mat');
+        }
+    });
+
     it('cấu hình đầy đủ → không lỗi, không cảnh báo', () => {
         expect(checkEnv(GOOD)).toEqual({ errors: [], warnings: [] });
     });

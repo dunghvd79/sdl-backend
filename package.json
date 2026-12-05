@@ -25,6 +25,7 @@
         "bcryptjs": "^3.0.3",
         "body-parser": "^2.4.0",
         "bullmq": "^5.79.1",
+        "cloudinary": "^2.11.0",
         "cors": "^2.8.6",
         "dotenv": "^17.4.2",
         "express": "^5.2.1",
