@@ -41,22 +41,22 @@ Lưu ý khi điền `REDIS_URL`:
 
 Khi bạn code một tính năng mới ở Local cần thay đổi cấu trúc bảng (thêm bảng mới, thêm cột mới):
 
-1.  **Bước 1: Viết lệnh trong mã nguồn:**
-    *   Mở file cấu hình kết nối [database.js](file:///e:/it-project/smart_digital_library/sdl-project/src/config/database.js).
-    *   Thêm truy vấn SQL an toàn sử dụng cú pháp `ADD COLUMN IF NOT EXISTS` hoặc `CREATE TABLE IF NOT EXISTS` bên dưới hàm test kết nối.
-    *   Ví dụ:
+1.  **Bước 1: Thêm một file migration mới** (B16): `src/migrations/NNN_mo-ta.js`, số tiếp theo sau file lớn nhất.
+    *   **Không sửa file đã chạy trên production** (kể cả `001_baseline.js`): mỗi file chỉ chạy một lần, sửa lại sẽ không có tác dụng.
+    *   File chạy trong transaction: lỗi giữa chừng thì không gì thay đổi. Vẫn nên viết idempotent (`IF NOT EXISTS`) và không làm mất dữ liệu.
+    *   Ví dụ `src/migrations/002_them-cot-ghi-chu.js`:
         ```javascript
-        await pool.query(`
-            ALTER TABLE users 
-            ADD COLUMN IF NOT EXISTS session_id VARCHAR(255);
-        `);
+        module.exports = {
+            async up(db) {
+                await db.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS note TEXT");
+            }
+        };
         ```
-2.  **Bước 2: Chạy kiểm thử ở Local:**
-    *   Khởi chạy server local (`npm run dev` hoặc `docker-compose up`).
-    *   Hệ thống sẽ chạy truy vấn trên và tự động cập nhật cấu trúc database local của bạn.
-3.  **Bước 3: Đẩy code và tự động nâng cấp Production:**
-    *   Khi bạn commit và push code lên GitHub nhánh `main`, Render sẽ tự động kéo bản cập nhật về và khởi chạy server mới.
-    *   Khi server mới khởi chạy trên Render, nó sẽ tự động chạy file `database.js` và thực thi truy vấn cập nhật cấu trúc lên database Production mà **không làm mất dữ liệu hiện tại của khách hàng**.
+    *   Cập nhật `tests/fixtures/schema.sql` cho DB test (Jest không chạy migration).
+2.  **Bước 2: Chạy thử ở Local:** `npm run dev` → log `✅ Migration: đã chạy 002_...`. Bảng `schema_migrations` ghi các file đã chạy.
+3.  **Bước 3: Push lên `main`:** Render deploy, server chạy các migration chưa chạy **trước khi nhận request** (`src/config/migrate.js`, B34).
+    *   Migration lỗi (hoặc không kết nối được DB) → tiến trình dừng, deploy **fail**, Render giữ bản cũ đang chạy. Xem lỗi trong Render Logs (`Không khởi động được: ...`), sửa bằng một file migration mới hoặc sửa dữ liệu tay, rồi deploy lại.
+    *   Riêng `001_baseline.js` (các migration cũ trước B16): bước nào lỗi thì chỉ ghi log, server vẫn chạy, file chưa được ghi nhận và chạy lại ở lần khởi động sau.
 
 ---
 
