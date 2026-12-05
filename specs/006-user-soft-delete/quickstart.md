@@ -5,7 +5,7 @@
 ```bash
 docker start sdl_postgres sdl_redis_test
 npm test                                   # toàn bộ phải xanh
-npx jest tests/admin.user.delete.test.js   # test của spec này
+npx jest tests/admin.user.delete.test.js tests/auth.deleted-user.test.js tests/db.orders-user-fk.test.js   # test của spec này
 ```
 
 Test phủ: giữ đơn / thanh toán / đánh giá / lịch sử mã giảm giá; ẩn danh hoá đủ trường; xoá giỏ, wishlist,
