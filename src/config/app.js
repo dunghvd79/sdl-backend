@@ -10,6 +10,10 @@ const path = require('path');
 const app = express();
 app.set('trust proxy', 1); // Tin tưởng reverse proxy của Render để lấy IP thực cho rate limiter
 
+// 0. Log truy cập (B61): gắn đầu tiên để ghi cả request bị CORS / rate limit / lỗi chặn lại. Tắt khi chạy test.
+const { createAccessLog } = require('../middleware/accessLog');
+app.use('/api', createAccessLog({ enabled: process.env.NODE_ENV !== 'test' }));
+
 // 1. Tích hợp Helmet bảo mật HTTP Headers (Cho phép load tài nguyên ảnh tĩnh từ port khác)
 app.use(helmet({
     crossOriginResourcePolicy: { policy: "cross-origin" }

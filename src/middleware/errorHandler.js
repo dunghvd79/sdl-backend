@@ -31,7 +31,8 @@ function errorHandler(err, req, res, next) {
         return res.status(409).json({ error: 'Dữ liệu này đã tồn tại.' });
     }
 
-    const errorId = crypto.randomUUID();
+    // Dùng mã request của log truy cập (B61) để tra từ errorId khách báo ra dòng log của request đó
+    const errorId = req.id || crypto.randomUUID();
     console.error(`[error ${errorId}] ${req.method} ${req.originalUrl}: ${err.message}`, err.stack);
 
     const body = { error: SYSTEM_ERROR_MESSAGE, errorId };
