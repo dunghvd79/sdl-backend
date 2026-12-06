@@ -61,6 +61,7 @@ Mức độ: 🔴 bảo mật/mất dữ liệu · 🟠 lỗi nghiệp vụ · �
 ## Đã xong
 
 | Việc | Commit |
+| B106 DB không đặt timeout nào → một transaction giữ khoá lâu làm request khác chờ khoá / chờ kết nối pool vô hạn. Nay: `beginTransaction()` (`src/utils/transaction.js`) đặt `SET LOCAL lock_timeout` 5s + `statement_timeout` 15s cho mọi transaction nghiệp vụ, pool `connectionTimeoutMillis` 10s, hết giờ → 503 `DB_BUSY` + `Retry-After` | `4cf0f66` |
 |---|---|
 | Kho bị trừ nhiều lần khi PayOS return URL/webhook xử lý cùng một đơn | `85b1d69` |
 | VNPay cho phép giả mạo thanh toán bằng khoá dự phòng ghi cứng — đã gỡ VNPay | `6457f05` |
