@@ -3,6 +3,7 @@ const Payment = require('../models/Payment');
 const Cart = require('../models/Cart');
 const Inventory = require('../models/Inventory');
 const AppError = require('../utils/AppError');
+const { beginTransaction } = require('../utils/transaction');
 // Ghi nhận một đơn đã được cổng thanh toán báo PAID. Idempotent: return URL và webhook có thể
 // cùng gọi, gọi lặp lại hoặc đồng thời, nhưng kho chỉ bị trừ đúng một lần.
 // Chỉ chuyển PENDING -> CONFIRMED; câu UPDATE có điều kiện khoá dòng đơn hàng nên yêu cầu
@@ -10,7 +11,7 @@ const AppError = require('../utils/AppError');
 async function confirmPaidOrder(orderId, paymentId, transactionId, stockOutReason) {
     const client = await pool.connect();
     try {
-        await client.query('BEGIN');
+        await beginTransaction(client);
 
         const { rows: [order] } = await client.query(
             `UPDATE orders SET status = 'CONFIRMED', updated_at = CURRENT_TIMESTAMP
@@ -148,7 +149,7 @@ class PaymentService {
         let paid = null;
         let checkoutUrl = null;
         try {
-            await client.query('BEGIN');
+            await beginTransaction(client);
             const { rows: [order] } = await client.query(
                 'SELECT id, status, total_amount FROM orders WHERE id = $1 FOR UPDATE', [orderId]
             );

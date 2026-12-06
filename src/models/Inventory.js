@@ -1,5 +1,6 @@
 const pool = require('../config/database');
 const AppError = require('../utils/AppError');
+const { beginTransaction } = require('../utils/transaction');
 
 // B74: sách chưa có dòng kho = 0 cuốn (không còn tự tạo 10 cuốn "ảo")
 const EMPTY_STOCK = { available_qty: 0, reserved_qty: 0, sold_qty: 0 };
@@ -54,7 +55,7 @@ class Inventory {
         const executor = client || await pool.connect();
         try {
             if (isLocalClient) {
-                await executor.query('BEGIN'); // Bắt đầu Giao dịch nếu tự tạo client
+                await beginTransaction(executor); // Bắt đầu Giao dịch nếu tự tạo client
             }
 
             // FOR UPDATE: Khóa dòng dữ liệu này lại, không cho ai khác sửa cho đến khi Giao dịch xong
@@ -146,7 +147,7 @@ class Inventory {
 
         try {
             if (isLocalClient) {
-                await executor.query('BEGIN');
+                await beginTransaction(executor);
             }
 
             // Lock dòng để đảm bảo đồng bộ (chưa có dòng kho → dòng 0 cuốn, B74)
@@ -190,7 +191,7 @@ class Inventory {
 
         try {
             if (isLocalClient) {
-                await executor.query('BEGIN');
+                await beginTransaction(executor);
             }
 
             const getQuery = 'SELECT * FROM inventory WHERE book_id = $1 FOR UPDATE';
@@ -234,7 +235,7 @@ class Inventory {
 
         try {
             if (isLocalClient) {
-                await executor.query('BEGIN');
+                await beginTransaction(executor);
             }
 
             const getQuery = 'SELECT * FROM inventory WHERE book_id = $1 FOR UPDATE';

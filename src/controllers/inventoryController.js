@@ -1,4 +1,5 @@
 const pool = require('../config/database');
+const { beginTransaction } = require('../utils/transaction');
 
 class InventoryController {
     // GET /api/inventory
@@ -48,7 +49,7 @@ class InventoryController {
 
             const Inventory = require('../models/Inventory');
 
-            await client.query('BEGIN');
+            await beginTransaction(client);
             const updated = await Inventory.adjust(client, bookId, {
                 ...adjustment, type, reason, userId: req.user.id
             });

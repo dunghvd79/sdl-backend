@@ -12,13 +12,14 @@ const Payment = require('../models/Payment');
 const crypto = require('crypto');
 const { ORDER_STATUS_LABELS, isValidStatus, canTransition } = require('../utils/orderStatus');
 const { sortByBookId } = require('../utils/lockOrder');
+const { beginTransaction } = require('../utils/transaction');
 
 class OrderService {
     // Biến Giỏ hàng thành Đơn hàng
     static async checkout(userId, shippingInfo = {}, paymentMethod = 'ONLINE', couponCode = null, selectedBookIds = null) {
         const client = await pool.connect();
         try {
-            await client.query('BEGIN');
+            await beginTransaction(client);
 
             // 1. Lấy giỏ hàng hiện tại của User
             const cart = await Cart.getByUserId(userId);
@@ -194,7 +195,7 @@ class OrderService {
 
         const client = await pool.connect();
         try {
-            await client.query('BEGIN');
+            await beginTransaction(client);
 
             // Khoá đơn rồi mới đọc trạng thái: nếu PayOS vừa xác nhận thanh toán thì thấy CONFIRMED → hoàn kho đúng
             const currentStatus = await Order.lockStatus(client, orderId);
@@ -231,7 +232,7 @@ class OrderService {
 
         const client = await pool.connect();
         try {
-            await client.query('BEGIN');
+            await beginTransaction(client);
 
             // Khoá đơn và đọc trạng thái HIỆN TẠI (B41): PayOS có thể vừa xác nhận đơn này
             const oldStatus = await Order.lockStatus(client, orderId);
@@ -317,7 +318,7 @@ class OrderService {
     static async checkAndCancelExpiredOrders() {
         const client = await pool.connect();
         try {
-            await client.query('BEGIN');
+            await beginTransaction(client);
 
             // 1. Tìm tất cả đơn hàng ONLINE, PENDING đã quá 15 phút
             const expiredQuery = `
@@ -380,7 +381,7 @@ class OrderService {
     static async changeToCod(orderId, userId) {
         const client = await pool.connect();
         try {
-            await client.query('BEGIN');
+            await beginTransaction(client);
 
             // 1. Kiểm tra đơn hàng có tồn tại, thuộc về user và đang là ONLINE & PENDING không
             const getOrderQuery = 'SELECT * FROM orders WHERE id = $1 FOR UPDATE';

@@ -3,6 +3,7 @@ const pool = require('../config/database');
 const User = require('../models/User');
 const RefreshToken = require('../models/RefreshToken');
 const AppError = require('../utils/AppError');
+const { beginTransaction } = require('../utils/transaction');
 
 class UserService {
     // Xoá tài khoản = xoá mềm + ẩn danh hoá, trong một transaction. Đơn hàng, thanh toán, lịch sử mã giảm giá
@@ -14,7 +15,7 @@ class UserService {
 
         const client = await pool.connect();
         try {
-            await client.query('BEGIN');
+            await beginTransaction(client);
             // Khoá phiên trước (cùng thứ tự với đổi mật khẩu / liên kết Google) để thu hồi không sót token đang xoay vòng
             await RefreshToken.lockUser(client, userId);
             if (!await User.lockActiveForUpdate(client, userId)) {

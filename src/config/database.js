@@ -7,7 +7,10 @@ const pool = new Pool({
     database: process.env.DB_NAME,
     password: process.env.DB_PASSWORD,
     port: process.env.DB_PORT,
-    ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false
+    ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
+    // B106: hết kết nối rảnh thì chờ tối đa 10 giây rồi báo lỗi (errorHandler → 503) thay vì chờ mãi.
+    // Không để quá ngắn: mở kết nối mới tới Neon đang tạm dừng (cold start) có thể mất vài giây.
+    connectionTimeoutMillis: 10000
 });
 
 // Kết nối đang rảnh bị DB cắt (Neon tạm dừng khi vắng khách, mạng chập...) → pg phát 'error' trên pool.

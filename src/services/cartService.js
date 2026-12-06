@@ -4,6 +4,7 @@ const Inventory = require('../models/Inventory');
 const Book = require('../models/Book');
 const AppError = require('../utils/AppError');
 const { assertForSale } = require('../utils/bookSale');
+const { beginTransaction } = require('../utils/transaction');
 
 class CartService {
     // Lấy hoặc tạo mới giỏ hàng cho User
@@ -53,7 +54,7 @@ class CartService {
         const cart = await this.getOrCreateCart(userId);
         const client = await pool.connect();
         try {
-            await client.query('BEGIN');
+            await beginTransaction(client);
             const results = [];
             for (const { bookId, quantity } of wanted) {
                 const book = books.get(Number(bookId));

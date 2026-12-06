@@ -2,6 +2,7 @@
 const crypto = require('crypto');
 const pool = require('../config/database');
 const { REFRESH_TOKEN_TTL_MS } = require('../utils/authTokens');
+const { beginTransaction } = require('../utils/transaction');
 
 // Không gian khoá advisory cho thao tác phiên của một user (tránh trùng khoá advisory khác nếu có)
 const SESSION_LOCK_NAMESPACE = 2002;
@@ -18,7 +19,7 @@ class RefreshToken {
     static async withUserLock(userId, work) {
         const client = await pool.connect();
         try {
-            await client.query('BEGIN');
+            await beginTransaction(client);
             await RefreshToken.lockUser(client, userId);
             const result = await work(client);
             await client.query('COMMIT');

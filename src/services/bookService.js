@@ -4,13 +4,14 @@
 const pool = require('../config/database');
 const Book = require('../models/Book');
 const { invalidateBookCache } = require('../config/redis');
+const { beginTransaction } = require('../utils/transaction');
 
 // Chạy `work(client)` trong một transaction; xong COMMIT thì mới xoá cache sách (B77).
 // Lỗi giữa chừng (vd. mã danh mục không tồn tại) → ROLLBACK cả lần ghi, cache cũ vẫn khớp DB.
 async function inBookTransaction(work) {
     const client = await pool.connect();
     try {
-        await client.query('BEGIN');
+        await beginTransaction(client);
         const result = await work(client);
         await client.query('COMMIT');
         await invalidateBookCache(); // sau COMMIT: trước đó request khác có thể ghi lại cache bằng bản cũ
