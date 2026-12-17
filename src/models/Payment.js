@@ -58,6 +58,15 @@ class Payment {
         await client.query('UPDATE payments SET checkout_url = $2 WHERE id = $1', [paymentId, checkoutUrl]);
     }
 
+    // B105: cổng báo huỷ / thất bại → chỉ đổi FAILED khi giao dịch còn PENDING. Báo muộn hoặc gửi lặp đến sau
+    // SUCCESS / REFUND_PENDING không được ghi đè (sổ thanh toán phải khớp tiền thật đã về).
+    static async recordGatewayFailure(paymentId, transactionId) {
+        await pool.query(
+            "UPDATE payments SET transaction_id = $2, status = 'FAILED' WHERE id = $1 AND status = 'PENDING'",
+            [paymentId, transactionId]
+        );
+    }
+
     static async markFailed(client, paymentId) {
         await client.query("UPDATE payments SET status = 'FAILED' WHERE id = $1 AND status = 'PENDING'", [paymentId]);
     }

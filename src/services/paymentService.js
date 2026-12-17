@@ -14,7 +14,9 @@ async function confirmPaidOrder(orderId, paymentId, transactionId, stockOutReaso
         await beginTransaction(client);
 
         const { rows: [order] } = await client.query(
-            `UPDATE orders SET status = 'CONFIRMED', updated_at = CURRENT_TIMESTAMP
+            // B105: tiền về qua cổng nghĩa là đơn đã trả ONLINE — kể cả khi khách vừa đổi sang COD mà link cũ
+            // chưa kịp huỷ. Đưa về ONLINE để shipper không thu tiền mặt lần nữa.
+            `UPDATE orders SET status = 'CONFIRMED', payment_method = 'ONLINE', updated_at = CURRENT_TIMESTAMP
              WHERE id = $1 AND status = 'PENDING'
              RETURNING id, user_id`,
             [orderId]
@@ -198,6 +200,21 @@ class PaymentService {
         return checkoutUrl;
     }
 
+    // B105: huỷ trên PayOS các link vừa bị bỏ (vd khách đổi đơn sang COD) để khách không trả tiền được nữa.
+    // Gọi SAU COMMIT (không giữ khoá đơn khi gọi mạng) và cố gắng hết sức: PayOS lỗi thì chỉ ghi log —
+    // nếu tiền vẫn về, confirmPaidOrder đưa đơn về ONLINE đã thanh toán.
+    static async cancelPayOSLinks(orderId, payments) {
+        for (const payment of payments) {
+            // Link kiểu cũ (trước B75) dùng id đơn làm orderCode
+            const orderCode = payment.payos_order_code === null ? orderId : Number(payment.payos_order_code);
+            try {
+                await getPayOS().paymentRequests.cancel(orderCode, 'Khách đổi sang thanh toán khi nhận hàng');
+            } catch (err) {
+                console.error(`❌ [PayOS] Không huỷ được link orderCode ${orderCode} của đơn #${orderId}:`, err && err.message);
+            }
+        }
+    }
+
     // 2. Xác thực và xử lý thanh toán từ PayOS (gọi khi redirect)
     static async verifyAndProcessPayOSPayment(paymentLinkId) {
         const payos = getPayOS();
@@ -219,7 +236,7 @@ class PaymentService {
         if (paymentLinkInfo.status === 'PAID') {
             return confirmPaidOrder(orderId, payment.id, paymentLinkId, `Xuất kho bán hàng (PayOS Đơn hàng #${orderId})`);
         } else if (paymentLinkInfo.status === 'CANCELLED') {
-            await Payment.updateStatus(payment.id, paymentLinkId, 'FAILED');
+            await Payment.recordGatewayFailure(payment.id, paymentLinkId);
             return { success: false, message: 'Giao dịch đã bị hủy bởi người dùng' };
         } else {
             return { success: false, message: 'Giao dịch chưa hoàn thành. Trạng thái: ' + paymentLinkInfo.status };
@@ -251,7 +268,7 @@ class PaymentService {
                 message: result.success ? 'Thanh toán qua Webhook thành công' : result.message
             };
         } else {
-            await Payment.updateStatus(payment.id, verifiedData.paymentLinkId, 'FAILED');
+            await Payment.recordGatewayFailure(payment.id, verifiedData.paymentLinkId);
             return { success: false, message: 'Thanh toán qua Webhook thất bại hoặc bị hủy' };
         }
     }

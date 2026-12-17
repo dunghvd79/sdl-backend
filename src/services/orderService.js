@@ -9,6 +9,7 @@ const Book = require('../models/Book');
 const AppError = require('../utils/AppError');
 const { notForSaleError } = require('../utils/bookSale');
 const Payment = require('../models/Payment');
+const PaymentService = require('./paymentService');
 const crypto = require('crypto');
 const { ORDER_STATUS_LABELS, isValidStatus, canTransition } = require('../utils/orderStatus');
 const { sortByBookId } = require('../utils/lockOrder');
@@ -410,11 +411,12 @@ class OrderService {
             `;
             const updateOrderRes = await client.query(updateOrderQuery, [orderId]);
 
-            // 3. Đánh dấu các giao dịch payments ONLINE cũ thành FAILED
-            await client.query(`
+            // 3. Đánh dấu các giao dịch payments ONLINE cũ thành FAILED; nhớ link PayOS còn mở để huỷ sau COMMIT (B105)
+            const { rows: abandoned } = await client.query(`
                 UPDATE payments 
                 SET status = 'FAILED'
                 WHERE order_id = $1 AND status = 'PENDING'
+                RETURNING payment_method, payos_order_code
             `, [orderId]);
 
             // 4. Dọn sạch các sản phẩm tương ứng trong đơn khỏi giỏ hàng của user
@@ -428,6 +430,7 @@ class OrderService {
             }
 
             await client.query('COMMIT');
+            await PaymentService.cancelPayOSLinks(orderId, abandoned.filter((p) => p.payment_method === 'PAYOS'));
             return updateOrderRes.rows[0];
         } catch (err) {
             await client.query('ROLLBACK');
