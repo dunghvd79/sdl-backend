@@ -1,0 +1,339 @@
+generator client {
+  provider     = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model articles {
+  id           Int       @id @default(autoincrement())
+  title        String    @db.VarChar(255)
+  summary      String?
+  content      String
+  cover_url    String?   @db.VarChar(500)
+  category     String?   @default("Chiêm nghiệm") @db.VarChar(100)
+  reading_time String?   @default("5 phút đọc") @db.VarChar(50)
+  status       String?   @default("PUBLISHED") @db.VarChar(50)
+  created_at   DateTime? @default(now()) @db.Timestamp(6)
+  is_featured  Boolean?  @default(false)
+}
+
+model book_categories {
+  book_id     Int
+  category_id Int
+  books       books      @relation(fields: [book_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  categories  categories @relation(fields: [category_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([book_id, category_id])
+  @@index([category_id], map: "idx_book_categories_category_id")
+}
+
+model book_images {
+  id            Int       @id @default(autoincrement())
+  book_id       Int
+  image_url     String
+  display_order Int       @default(0)
+  created_at    DateTime? @default(now()) @db.Timestamp(6)
+  books         books     @relation(fields: [book_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([book_id], map: "idx_book_images_book_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model books {
+  id                     Int                      @id @default(autoincrement())
+  title                  String                   @db.VarChar(255)
+  author                 String?                  @db.VarChar(255)
+  description            String?
+  price                  Decimal                  @db.Decimal(10, 2)
+  stock_quantity         Int?                     @default(0)
+  created_at             DateTime?                @default(now()) @db.Timestamp(6)
+  isbn                   String?                  @db.VarChar(50)
+  rag_indexed_at         DateTime?                @db.Timestamp(6)
+  cover_url              String?                  @db.VarChar(500)
+  status                 String?                  @default("PUBLISHED") @db.VarChar(20)
+  is_featured            Boolean?                 @default(false)
+  display_order          Int?                     @default(0)
+  is_bestseller          Boolean?                 @default(false)
+  book_categories        book_categories[]
+  book_images            book_images[]
+  cart_items             cart_items[]
+  chat_sessions          chat_sessions[]
+  document_chunks        document_chunks[]
+  inventory              inventory?
+  inventory_transactions inventory_transactions[]
+  order_items            order_items[]
+  reviews                reviews[]
+  wishlists              wishlists[]
+}
+
+model cart_items {
+  id           Int       @id @default(autoincrement())
+  cart_id      Int?
+  book_id      Int?
+  quantity     Int       @default(1)
+  price_at_add Decimal   @db.Decimal
+  added_at     DateTime? @default(now()) @db.Timestamp(6)
+  books        books?    @relation(fields: [book_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  carts        carts?    @relation(fields: [cart_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([cart_id, book_id])
+  @@index([book_id], map: "idx_cart_items_book_id")
+}
+
+model carts {
+  id         Int          @id @default(autoincrement())
+  user_id    Int?         @unique
+  created_at DateTime?    @default(now()) @db.Timestamp(6)
+  cart_items cart_items[]
+  users      users?       @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model categories {
+  id              Int               @id @default(autoincrement())
+  name            String            @unique @db.VarChar(100)
+  description     String?
+  book_categories book_categories[]
+}
+
+model chat_sessions {
+  id         Int        @id @default(autoincrement())
+  user_id    Int
+  book_id    Int
+  started_at DateTime?  @default(now()) @db.Timestamp(6)
+  books      books      @relation(fields: [book_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users      users      @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  messages   messages[]
+
+  @@index([user_id], map: "idx_chat_session_user")
+  @@index([book_id], map: "idx_chat_sessions_book_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model coupons {
+  id                  Int            @id @default(autoincrement())
+  code                String         @unique @db.VarChar(50)
+  discount_type       String         @db.VarChar(20)
+  discount_value      Decimal        @db.Decimal
+  min_order_amount    Decimal?       @default(0) @db.Decimal
+  max_discount_amount Decimal?       @db.Decimal
+  start_date          DateTime?      @default(now()) @db.Timestamp(6)
+  end_date            DateTime       @db.Timestamp(6)
+  usage_limit         Int?           @default(100)
+  used_count          Int?           @default(0)
+  is_active           Boolean?       @default(true)
+  created_at          DateTime?      @default(now()) @db.Timestamp(6)
+  orders              orders[]
+  user_coupons        user_coupons[]
+}
+
+model document_chunks {
+  id      Int    @id @default(autoincrement())
+  book_id Int
+  content String
+  books   books  @relation(fields: [book_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([book_id], map: "idx_document_chunks_book_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model inventory {
+  book_id       Int       @id
+  available_qty Int?      @default(0)
+  reserved_qty  Int?      @default(0)
+  sold_qty      Int?      @default(0)
+  updated_at    DateTime? @default(now()) @db.Timestamp(6)
+  books         books     @relation(fields: [book_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model inventory_transactions {
+  id           Int       @id @default(autoincrement())
+  book_id      Int?
+  type         String?   @db.VarChar(50)
+  quantity     Int
+  previous_qty Int
+  new_qty      Int
+  reason       String?
+  created_by   Int?
+  created_at   DateTime? @default(now()) @db.Timestamp(6)
+  books        books?    @relation(fields: [book_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([book_id], map: "idx_inventory_transactions_book_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model messages {
+  id            Int           @id @default(autoincrement())
+  session_id    Int
+  sender        String        @db.VarChar(50)
+  content       String
+  created_at    DateTime?     @default(now()) @db.Timestamp(6)
+  chat_sessions chat_sessions @relation(fields: [session_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([session_id], map: "idx_messages_session_id")
+}
+
+model notifications {
+  id         Int       @id @default(autoincrement())
+  user_id    Int?
+  title      String    @db.VarChar(255)
+  content    String
+  type       String    @db.VarChar(50)
+  is_read    Boolean?  @default(false)
+  created_at DateTime? @default(now()) @db.Timestamp(6)
+  users      users?    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([user_id], map: "idx_notifications_user_id")
+}
+
+model order_items {
+  id         Int       @id @default(autoincrement())
+  order_id   Int?
+  book_id    Int?
+  quantity   Int
+  price      Decimal   @db.Decimal
+  created_at DateTime? @default(now()) @db.Timestamp(6)
+  books      books?    @relation(fields: [book_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  orders     orders?   @relation(fields: [order_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([book_id], map: "idx_order_items_book_id")
+  @@index([order_id], map: "idx_order_items_order_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model orders {
+  id               Int           @id @default(autoincrement())
+  user_id          Int?
+  total_amount     Decimal       @db.Decimal
+  status           String?       @default("PENDING") @db.VarChar(50)
+  created_at       DateTime?     @default(now()) @db.Timestamp(6)
+  updated_at       DateTime?     @default(now()) @db.Timestamp(6)
+  shipping_name    String?       @db.VarChar(255)
+  shipping_phone   String?       @db.VarChar(50)
+  shipping_address String?
+  shipping_notes   String?
+  payment_method   String?       @default("ONLINE") @db.VarChar(50)
+  coupon_id        Int?
+  discount_amount  Decimal?      @default(0) @db.Decimal
+  cancel_reason    String?
+  order_items      order_items[]
+  coupons          coupons?      @relation(fields: [coupon_id], references: [id], onUpdate: NoAction)
+  users            users?        @relation(fields: [user_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  payments         payments[]
+
+  @@index([coupon_id], map: "idx_orders_coupon_id")
+  @@index([status], map: "idx_orders_status")
+  @@index([user_id], map: "idx_orders_user_id")
+}
+
+model payments {
+  id               Int       @id @default(autoincrement())
+  order_id         Int?
+  transaction_id   String?   @unique @db.VarChar(100)
+  amount           Decimal   @db.Decimal
+  payment_method   String?   @default("MOCK_GATEWAY") @db.VarChar(50)
+  status           String?   @default("PENDING") @db.VarChar(50)
+  created_at       DateTime? @default(now()) @db.Timestamp(6)
+  checkout_url     String?
+  payos_order_code BigInt?   @unique
+  orders           orders?   @relation(fields: [order_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([order_id], map: "idx_payments_order_id")
+}
+
+model refresh_tokens {
+  id             Int       @id @default(autoincrement())
+  user_id        Int
+  token_hash     String    @unique @db.Char(64)
+  family_id      String    @db.Uuid
+  expires_at     DateTime  @db.Timestamp(6)
+  created_at     DateTime  @default(now()) @db.Timestamp(6)
+  revoked_at     DateTime? @db.Timestamp(6)
+  revoked_reason String?   @db.VarChar(20)
+  user_agent     String?
+  users          users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([family_id], map: "idx_refresh_tokens_family")
+  @@index([user_id], map: "idx_refresh_tokens_user")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model reviews {
+  id         Int       @id @default(autoincrement())
+  book_id    Int?
+  user_id    Int?
+  rating     Int
+  comment    String?
+  created_at DateTime? @default(now()) @db.Timestamp(6)
+  books      books?    @relation(fields: [book_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users      users?    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([book_id, user_id])
+  @@index([user_id], map: "idx_reviews_user_id")
+}
+
+model user_coupons {
+  user_id   Int
+  coupon_id Int
+  used_at   DateTime? @default(now()) @db.Timestamp(6)
+  coupons   coupons   @relation(fields: [coupon_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users     users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([user_id, coupon_id])
+  @@index([coupon_id], map: "idx_user_coupons_coupon_id")
+}
+
+model user_profiles {
+  id         Int     @id @default(autoincrement())
+  user_id    Int     @unique
+  full_name  String? @db.VarChar(255)
+  phone      String? @db.VarChar(20)
+  address    String?
+  avatar_url String? @db.VarChar(500)
+  users      users   @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model users {
+  id                     Int              @id @default(autoincrement())
+  email                  String           @unique @db.VarChar(255)
+  password_hash          String?          @db.VarChar(255)
+  role                   String?          @default("CUSTOMER") @db.VarChar(50)
+  created_at             DateTime?        @default(now()) @db.Timestamp(6)
+  full_name              String?          @db.VarChar(255)
+  phone                  String?          @db.VarChar(50)
+  address                String?
+  is_active              Boolean?         @default(true)
+  session_id             String?          @db.VarChar(255)
+  reset_password_token   String?          @db.VarChar(255)
+  reset_password_expires DateTime?        @db.Timestamp(6)
+  google_sub             String?          @unique @db.VarChar(255)
+  email_verified_at      DateTime?        @db.Timestamp(6)
+  deleted_at             DateTime?        @db.Timestamp(6)
+  carts                  carts?
+  chat_sessions          chat_sessions[]
+  notifications          notifications[]
+  orders                 orders[]
+  refresh_tokens         refresh_tokens[]
+  reviews                reviews[]
+  user_coupons           user_coupons[]
+  user_profiles          user_profiles?
+  wishlists              wishlists[]
+}
+
+model wishlists {
+  id         Int       @id @default(autoincrement())
+  user_id    Int?
+  book_id    Int?
+  created_at DateTime? @default(now()) @db.Timestamp(6)
+  books      books?    @relation(fields: [book_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users      users?    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([user_id, book_id])
+  @@index([book_id], map: "idx_wishlists_book_id")
+}

@@ -1,4 +1,4 @@
-const pool = require('../config/database');
+const Wishlist = require('../models/Wishlist');
 const { encodeBookId, decodeBookId } = require('../utils/hashids');
 
 class WishlistController {
@@ -12,35 +12,13 @@ class WishlistController {
             if (typeof bookId === 'string' && isNaN(bookId)) {
                 targetBookId = decodeBookId(bookId);
             }
+            targetBookId = Number(targetBookId);
 
-            // 1. Kiểm tra xem sách có tồn tại không
-            const bookCheck = await pool.query('SELECT id FROM books WHERE id = $1', [targetBookId]);
-            if (bookCheck.rows.length === 0) {
+            if (!Number.isInteger(targetBookId) || !(await Wishlist.bookExists(targetBookId))) {
                 return res.status(404).json({ error: 'Không tìm thấy sách!' });
             }
 
-            // 2. Kiểm tra xem đã thả tim chưa
-            const checkRes = await pool.query(
-                'SELECT id FROM wishlists WHERE user_id = $1 AND book_id = $2',
-                [userId, targetBookId]
-            );
-
-            let isLiked = false;
-            if (checkRes.rows.length > 0) {
-                // Đã có -> Xóa đi (Unlike)
-                await pool.query(
-                    'DELETE FROM wishlists WHERE user_id = $1 AND book_id = $2',
-                    [userId, targetBookId]
-                );
-                isLiked = false;
-            } else {
-                // Chưa có -> Thêm mới (Like)
-                await pool.query(
-                    'INSERT INTO wishlists (user_id, book_id) VALUES ($1, $2)',
-                    [userId, targetBookId]
-                );
-                isLiked = true;
-            }
+            const isLiked = await Wishlist.toggle(userId, targetBookId);
 
             res.status(200).json({
                 message: isLiked ? 'Đã thêm vào danh sách yêu thích!' : 'Đã xóa khỏi danh sách yêu thích!',
@@ -54,17 +32,8 @@ class WishlistController {
     // GET /api/wishlists
     static async getMyWishlist(req, res, next) {
         try {
-            const userId = req.user.id;
-
-            const result = await pool.query(`
-                SELECT b.id, b.title, b.author, b.description, b.price, b.cover_url, b.status, b.rag_indexed_at, w.created_at as liked_at
-                FROM wishlists w
-                JOIN books b ON w.book_id = b.id
-                WHERE w.user_id = $1
-                ORDER BY w.created_at DESC
-            `, [userId]);
-
-            res.status(200).json({ data: result.rows.map(b => ({ ...b, hashId: encodeBookId(b.id) })) });
+            const books = await Wishlist.listForUser(req.user.id);
+            res.status(200).json({ data: books.map(b => ({ ...b, hashId: encodeBookId(b.id) })) });
         } catch (error) {
             next(error);
         }
@@ -73,16 +42,8 @@ class WishlistController {
     // GET /api/wishlists/admin/stats (Chỉ dành cho ADMIN/CURATOR)
     static async getWishlistStats(req, res, next) {
         try {
-            const result = await pool.query(`
-                SELECT b.id, b.title, b.author, b.cover_url, COUNT(w.id) as like_count
-                FROM books b
-                LEFT JOIN wishlists w ON b.id = w.book_id
-                GROUP BY b.id, b.title, b.author, b.cover_url
-                ORDER BY like_count DESC
-                LIMIT 20
-            `);
-
-            res.status(200).json({ data: result.rows.map(b => ({ ...b, hashId: encodeBookId(b.id) })) });
+            const books = await Wishlist.topLiked(20);
+            res.status(200).json({ data: books.map(b => ({ ...b, hashId: encodeBookId(b.id) })) });
         } catch (error) {
             next(error);
         }
