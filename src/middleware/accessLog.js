@@ -1,4 +1,4 @@
-// B61: log truy cập — mỗi request /api ghi một dòng khi trả xong:
+// B61: log truy cập — mỗi request /api ghi một dòng khi trả xong (trừ CORS preflight OPTIONS thành công):
 //   [access] <mã request> <METHOD> <đường dẫn> <mã trả về> <thời gian>ms [user=<id>]
 // KHÔNG ghi body, header Authorization, cookie, IP; giá trị tham số nhạy cảm trên URL thay bằng ***.
 // Mã request trả về header X-Request-Id và errorHandler dùng nó làm errorId → từ mã lỗi khách báo tra ra dòng log.
@@ -33,6 +33,9 @@ function createAccessLog({ log = console.log, enabled = true } = {}) {
 
         const start = process.hrtime.bigint();
         res.on('finish', () => {
+            // CORS preflight thành công: trình duyệt tự gửi, không phải request của người dùng → bỏ cho đỡ nhiễu.
+            // Bị từ chối (>= 400) thì vẫn ghi để thấy lỗi CORS.
+            if (req.method === 'OPTIONS' && res.statusCode < 400) return;
             const ms = Number(process.hrtime.bigint() - start) / 1e6;
             const user = req.user && req.user.id ? ` user=${req.user.id}` : '';
             log(`[access] ${req.id} ${req.method} ${redactUrl(req.originalUrl)} ${res.statusCode} ${ms.toFixed(1)}ms${user}`);

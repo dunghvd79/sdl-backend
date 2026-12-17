@@ -18,6 +18,8 @@ function buildApp(lines) {
     app.get('/api/ok', (req, res) => res.json({ ok: true }));
     app.post('/api/login', (req, res) => res.status(401).json({ error: 'sai' }));
     app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
+    app.options('/api/ok', (req, res) => res.sendStatus(204));
+    app.options('/api/blocked', (req, res) => res.sendStatus(403));
     app.get('/api/boom', () => { throw new Error('nổ'); });
     app.get('/api/me', (req, res, next) => { req.user = { id: 42 }; next(); }, (req, res) => res.json({}));
     app.use(errorHandler);
@@ -94,4 +96,15 @@ test('gắn vào app thật: không ghi log khi chạy test (NODE_ENV=test), nh�
     expect(res.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
     expect(logSpy.mock.calls.flat().join('\n')).not.toContain('[access]');
     logSpy.mockRestore();
+});
+
+// CORS preflight: trình duyệt tự gửi trước request có header Authorization. Thành công thì không ghi (nhiễu, gần
+// gấp đôi số dòng); bị từ chối thì vẫn ghi để thấy lỗi CORS.
+test('OPTIONS thành công → không ghi; OPTIONS bị từ chối → vẫn ghi', async () => {
+    await request(app).options('/api/ok').expect(204);
+    expect(lines).toHaveLength(0);
+
+    await request(app).options('/api/blocked').expect(403);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('OPTIONS /api/blocked 403');
 });

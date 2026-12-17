@@ -25,7 +25,10 @@ app.use(helmet({
 const { isAllowedOrigin } = require('../utils/authTokens');
 app.use(cors({
     origin: (origin, callback) => callback(null, !origin || isAllowedOrigin(origin)),
-    credentials: true
+    credentials: true,
+    // Trình duyệt nhớ kết quả preflight 10 phút (mặc định Chrome chỉ 5 giây) → bớt một vòng OPTIONS trước hầu hết
+    // request có Authorization
+    maxAge: 600
 }));
 app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: true }));
