@@ -1,96 +1,101 @@
-const pool = require('../config/database');
+// Danh mục sách — module Prisma thứ ba. Điểm mới: quan hệ NHIỀU-NHIỀU sách ↔ danh mục qua bảng nối
+// book_categories (khoá chính kép book_id + category_id). Prisma gọi đây là "explicit many-to-many": bảng nối là
+// một model riêng (book_categories), mỗi bên có quan hệ một-nhiều tới nó.
+// Gán danh mục khi TẠO / SỬA sách vẫn nằm trong transaction pg của BookService (Book.replaceCategories) — giữ pg.
+const prisma = require('../config/prisma');
+const AppError = require('../utils/AppError');
+
+const NOT_FOUND = 'P2025'; // update / delete không có dòng nào khớp
+
+// ID từ URL là chuỗi; Prisma cần số nguyên. Không hợp lệ → coi như không tìm thấy (trước đây Postgres lỗi ép kiểu → 500)
+const toId = (value) => {
+    const n = Number(value);
+    return Number.isSafeInteger(n) && n > 0 ? n : null;
+};
+
+async function nullIfMissing(promise) {
+    try {
+        return await promise;
+    } catch (err) {
+        if (err.code === NOT_FOUND) return null;
+        throw err;
+    }
+}
+
+const CATEGORY_FIELDS = { id: true, name: true, description: true };
 
 class Category {
-    // Lấy tất cả danh mục kèm số lượng sách liên kết (sử dụng subquery để tránh lỗi GROUP BY trên các phiên bản SQL khác nhau)
+    // Mọi danh mục A→Z kèm số sách. `_count` đếm quan hệ sang bảng nối → Prisma sinh LEFT JOIN (COUNT ... GROUP BY)
     static async getAll() {
-        const query = `
-            SELECT c.*, COALESCE(sub.book_count, 0)::integer as book_count
-            FROM categories c
-            LEFT JOIN (
-                SELECT category_id, COUNT(book_id) as book_count
-                FROM book_categories
-                GROUP BY category_id
-            ) sub ON c.id = sub.category_id
-            ORDER BY c.name ASC
-        `;
-        const result = await pool.query(query);
-        return result.rows;
+        const rows = await prisma.categories.findMany({
+            select: { ...CATEGORY_FIELDS, _count: { select: { book_categories: true } } },
+            orderBy: { name: 'asc' },
+        });
+        return rows.map(({ _count, ...c }) => ({ ...c, book_count: _count.book_categories }));
     }
 
-    // Lấy chi tiết 1 danh mục
     static async findById(id) {
-        const query = 'SELECT * FROM categories WHERE id = $1';
-        const result = await pool.query(query, [id]);
-        return result.rows[0] || null;
+        const categoryId = toId(id);
+        if (!categoryId) return null;
+        return prisma.categories.findUnique({ where: { id: categoryId }, select: CATEGORY_FIELDS });
     }
 
-    // Thêm danh mục mới (Chỉ Admin)
-    static async create({ name, description }) {
-        const query = `
-      INSERT INTO categories (name, description)
-      VALUES ($1, $2)
-      RETURNING *
-    `;
-        const result = await pool.query(query, [name, description]);
-        return result.rows[0];
+    // Trùng tên → Prisma ném P2002 → errorHandler trả 409
+    static create({ name, description }) {
+        return prisma.categories.create({ data: { name, description }, select: CATEGORY_FIELDS });
     }
 
-    // Cập nhật danh mục
     static async update(id, { name, description }) {
-        const query = `
-      UPDATE categories
-      SET name = $1, description = $2
-      WHERE id = $3
-      RETURNING *
-    `;
-        const result = await pool.query(query, [name, description || null, id]);
-        return result.rows[0] || null;
+        const categoryId = toId(id);
+        if (!categoryId) return null;
+        return nullIfMissing(prisma.categories.update({
+            where: { id: categoryId },
+            data: { name, description: description || null },
+            select: CATEGORY_FIELDS,
+        }));
     }
 
-    // Xóa danh mục
+    // Liên kết trong book_categories bị xoá theo (ON DELETE CASCADE của DB)
     static async delete(id) {
-        const query = 'DELETE FROM categories WHERE id = $1 RETURNING id';
-        const result = await pool.query(query, [id]);
-        return result.rows[0];
+        const categoryId = toId(id);
+        if (!categoryId) return null;
+        return nullIfMissing(prisma.categories.delete({ where: { id: categoryId }, select: { id: true } }));
     }
 
-    // Lấy danh sách tất cả các sách thuộc thể loại này
+    // Sách thuộc danh mục: lọc theo quan hệ — "sách có ÍT NHẤT MỘT (some) dòng nối tới danh mục này"
+    // → Prisma sinh WHERE EXISTS / IN (SELECT ... FROM book_categories ...)
     static async getBooks(categoryId) {
-        const query = `
-            SELECT b.id, b.title, b.author, b.price, b.cover_url 
-            FROM books b
-            JOIN book_categories bc ON b.id = bc.book_id
-            WHERE bc.category_id = $1
-            ORDER BY b.title ASC
-        `;
-        const result = await pool.query(query, [categoryId]);
-        return result.rows;
+        const books = await prisma.books.findMany({
+            where: { book_categories: { some: { category_id: toId(categoryId) } } },
+            select: { id: true, title: true, author: true, price: true, cover_url: true },
+            orderBy: { title: 'asc' },
+        });
+        return books.map(b => ({ ...b, price: b.price.toFixed(2) }));
     }
 
-    // Gán danh sách sách vào thể loại này (chèn liên kết mới)
+    // Gán nhiều sách: MỘT câu INSERT cho cả lô (B85) → nguyên tử: một mã sách không tồn tại thì không gán sách nào.
+    // skipDuplicates = ON CONFLICT DO NOTHING; createManyAndReturn trả các liên kết MỚI tạo (như RETURNING).
     static async assignBooks(categoryId, bookIds) {
         if (!Array.isArray(bookIds) || bookIds.length === 0) return [];
-        
-        // MỘT câu cho cả lô (B85) — tự nó đã nguyên tử: một mã sách sai thì không gán sách nào.
-        // Trả các liên kết MỚI (đã có / mã lặp thì bỏ qua).
-        const { rows } = await pool.query(`
-            INSERT INTO book_categories (book_id, category_id)
-            SELECT book_id, $2::int FROM unnest($1::int[]) AS book_id
-            ON CONFLICT DO NOTHING
-            RETURNING book_id, category_id
-        `, [bookIds, categoryId]);
-        return rows;
+        const ids = [...new Set(bookIds.map(toId))];
+        if (ids.includes(null)) throw new AppError('Mã sách không hợp lệ', 400);
+
+        return prisma.book_categories.createManyAndReturn({
+            data: ids.map(book_id => ({ book_id, category_id: toId(categoryId) })),
+            skipDuplicates: true,
+            select: { book_id: true, category_id: true },
+        });
     }
 
-    // Gỡ sách khỏi thể loại này
+    // Khoá chính kép → Prisma đặt tên khoá tìm kiếm là `book_id_category_id`
     static async removeBook(categoryId, bookId) {
-        const query = `
-            DELETE FROM book_categories 
-            WHERE category_id = $1 AND book_id = $2
-            RETURNING book_id, category_id
-        `;
-        const result = await pool.query(query, [categoryId, bookId]);
-        return result.rows[0] || null;
+        const book_id = toId(bookId);
+        const category_id = toId(categoryId);
+        if (!book_id || !category_id) return null;
+        return nullIfMissing(prisma.book_categories.delete({
+            where: { book_id_category_id: { book_id, category_id } },
+            select: { book_id: true, category_id: true },
+        }));
     }
 }
 

@@ -34,8 +34,9 @@ function errorHandler(err, req, res, next) {
         return res.status(400).json({ error: 'Dữ liệu gửi lên không đúng định dạng JSON.' });
     }
 
-    // PostgreSQL unique_violation: dữ liệu trùng, không lộ tên ràng buộc. 409 Conflict (B15: trước đây 400)
-    if (err.code === '23505') {
+    // Dữ liệu trùng (unique), không lộ tên ràng buộc. 409 Conflict (B15: trước đây 400).
+    // 23505: mã của PostgreSQL (qua pg); P2002: Prisma bọc cùng lỗi đó thành mã riêng
+    if (err.code === '23505' || err.code === 'P2002') {
         return res.status(409).json({ error: 'Dữ liệu này đã tồn tại.' });
     }
 
