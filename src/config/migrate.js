@@ -22,12 +22,7 @@ async function runMigrations({ pool, dir = DEFAULT_DIR, logger = console } = {})
     const client = await pool.connect();
     const applied = [];
     try {
-        await client.query(`
-            CREATE TABLE IF NOT EXISTS schema_migrations (
-                name TEXT PRIMARY KEY,
-                applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-            )
-        `);
+        await ensureMigrationsTable(client);
         const { rows } = await client.query('SELECT name FROM schema_migrations');
         const done = new Set(rows.map((r) => r.name));
         const pending = fs.readdirSync(dir).filter((f) => MIGRATION_FILE.test(f) && !done.has(f)).sort();
@@ -42,6 +37,26 @@ async function runMigrations({ pool, dir = DEFAULT_DIR, logger = console } = {})
         ? `✅ Migration: đã chạy ${applied.join(', ')}`
         : '✅ Migration: schema đã mới nhất');
     return { applied };
+}
+
+// B108: `CREATE TABLE IF NOT EXISTS` KHÔNG an toàn khi hai tiến trình chạy cùng lúc — cả hai cùng thấy "chưa có"
+// rồi cùng tạo, bên sau lỗi trùng trong catalog (pg_type_typname_nsp_index) → exit 1, deploy fail. Giữ cùng khoá
+// advisory mức transaction với các migration: bên sau chờ, tới lượt thì bảng đã có, IF NOT EXISTS bỏ qua.
+async function ensureMigrationsTable(client) {
+    try {
+        await client.query('BEGIN');
+        await client.query('SELECT pg_advisory_xact_lock($1)', [LOCK_KEY]);
+        await client.query(`
+            CREATE TABLE IF NOT EXISTS schema_migrations (
+                name TEXT PRIMARY KEY,
+                applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        `);
+        await client.query('COMMIT');
+    } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+    }
 }
 
 // Chạy một file; trả true nếu lần này đã chạy và ghi nhận nó
