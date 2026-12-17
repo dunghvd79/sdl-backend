@@ -53,7 +53,7 @@ Khi bạn code một tính năng mới ở Local cần thay đổi cấu trúc b
         };
         ```
     *   Cập nhật `tests/fixtures/schema.sql` cho DB test (Jest không chạy migration).
-    *   Nếu đổi bảng mà Prisma dùng (hiện: `wishlists`, `books`): sau khi migration chạy ở local, `npm run db:pull` (đọc lại schema vào `prisma/schema.prisma`, cần `.env` trỏ DB **local**) rồi `npx prisma generate`, commit `prisma/schema.prisma`. **Không** dùng `prisma migrate` / `prisma db push`.
+    *   Nếu đổi bảng mà Prisma dùng (hiện: `wishlists`, `books`, `notifications`): sau khi migration chạy ở local, `npm run db:pull` (đọc lại schema vào `prisma/schema.prisma`, cần `.env` trỏ DB **local**) rồi `npx prisma generate`, commit `prisma/schema.prisma`. **Không** dùng `prisma migrate` / `prisma db push`.
 2.  **Bước 2: Chạy thử ở Local:** `npm run dev` → log `✅ Migration: đã chạy 002_...`. Bảng `schema_migrations` ghi các file đã chạy.
 3.  **Bước 3: Push lên `main`:** Render deploy, server chạy các migration chưa chạy **trước khi nhận request** (`src/config/migrate.js`, B34).
     *   Migration lỗi (hoặc không kết nối được DB) → tiến trình dừng, deploy **fail**, Render giữ bản cũ đang chạy. Xem lỗi trong Render Logs (`Không khởi động được: ...`), sửa bằng một file migration mới hoặc sửa dữ liệu tay, rồi deploy lại.

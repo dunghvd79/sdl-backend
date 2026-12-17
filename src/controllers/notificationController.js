@@ -1,17 +1,11 @@
-const pool = require('../config/database');
+const Notification = require('../models/Notification');
 
 class NotificationController {
     // GET /api/notifications
     static async getMyNotifications(req, res, next) {
         try {
-            const userId = req.user.id;
-
-            const result = await pool.query(
-                'SELECT id, title, content, type, is_read, created_at FROM notifications WHERE user_id = $1 ORDER BY created_at DESC',
-                [userId]
-            );
-
-            res.status(200).json({ data: result.rows });
+            const notifications = await Notification.listForUser(req.user.id);
+            res.status(200).json({ data: notifications });
         } catch (error) {
             next(error);
         }
@@ -20,21 +14,15 @@ class NotificationController {
     // PUT /api/notifications/:id/read
     static async markAsRead(req, res, next) {
         try {
-            const { id } = req.params;
-            const userId = req.user.id;
+            const notification = await Notification.markRead(req.user.id, Number(req.params.id));
 
-            const result = await pool.query(
-                'UPDATE notifications SET is_read = TRUE WHERE id = $1 AND user_id = $2 RETURNING *',
-                [id, userId]
-            );
-
-            if (result.rows.length === 0) {
+            if (!notification) {
                 return res.status(404).json({ error: 'Không tìm thấy thông báo!' });
             }
 
             res.status(200).json({
                 message: 'Đã đánh dấu thông báo là đã đọc!',
-                data: result.rows[0]
+                data: notification
             });
         } catch (error) {
             next(error);
@@ -44,12 +32,7 @@ class NotificationController {
     // PUT /api/notifications/read-all
     static async markAllAsRead(req, res, next) {
         try {
-            const userId = req.user.id;
-
-            await pool.query(
-                'UPDATE notifications SET is_read = TRUE WHERE user_id = $1',
-                [userId]
-            );
+            await Notification.markAllRead(req.user.id);
 
             res.status(200).json({
                 message: 'Đã đánh dấu tất cả thông báo là đã đọc!'
