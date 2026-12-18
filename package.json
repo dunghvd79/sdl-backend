@@ -9,8 +9,8 @@
     "scripts": {
         "start": "node src/server.js",
         "dev": "nodemon src/server.js",
-        "migrate": "node src/utils/migrate.js",
-        "seed:users": "node src/utils/seed_test_users.js",
+        "db:init": "node scripts/init_schema.js",
+        "seed:users": "node scripts/seed_test_users.js",
         "test": "jest --runInBand",
         "lint": "eslint .",
         "lint:fix": "eslint . --fix",

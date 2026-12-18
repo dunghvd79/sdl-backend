@@ -8,7 +8,7 @@ if (!password || password.length < 8) {
     process.exit(1);
 }
 
-const pool = require('../config/database');
+const pool = require('../src/config/database');
 const bcrypt = require('bcryptjs');
 
 async function seedTestUsers() {

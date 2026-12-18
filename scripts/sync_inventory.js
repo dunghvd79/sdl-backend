@@ -1,4 +1,4 @@
-const pool = require('../config/database');
+const pool = require('../src/config/database');
 
 async function syncInventory() {
     console.log("=== BẮT ĐẦU ĐỒNG BỘ HÓA VÀ SỬA CHỮA DỮ LIỆU TỒN KHO ===");

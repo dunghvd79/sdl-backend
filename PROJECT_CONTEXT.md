@@ -131,8 +131,9 @@ Cách nhanh nhất để chạy toàn bộ hệ thống (Postgres, Redis, Backen
     Di chuyển vào thư mục `sdl-project` và chạy lệnh sau để thiết lập bảng và seed tài khoản mẫu lên Postgres local:
     ```bash
     cd sdl-project
-    node src/utils/migrate.js
-    SEED_PASSWORD=<mật khẩu tuỳ chọn> node src/utils/seed_test_users.js
+    npm run db:init        # chỉ cho DB trống: chạy database/01 + 02 (*.sql)
+    npm run dev            # server tự chạy src/migrations/* rồi mới listen (Ctrl+C sau khi thấy listen)
+    SEED_PASSWORD=<mật khẩu tuỳ chọn> npm run seed:users
     ```
     (Mật khẩu 3 tài khoản mẫu lấy từ biến `SEED_PASSWORD`, không ghi trong repo.)
 4.  **Truy cập hệ thống:**
